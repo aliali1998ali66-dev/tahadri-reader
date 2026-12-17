@@ -55,7 +55,6 @@
     </div>
 
     <div class="flex items-center gap-1.5 shrink-0">
-      <button id="modeToggleBtn" type="button" class="hidden px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/60 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-[11px] font-bold whitespace-nowrap cursor-pointer">تبديل العارض</button>
       <button id="saveOfflineBtn" type="button" class="hidden px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[11px] font-bold whitespace-nowrap cursor-pointer">حفظ بدون نت</button>
       <button id="themeToggleBtn" type="button" title="الوضع الليلي" class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 flex items-center justify-center text-sm cursor-pointer">🌙</button>
     </div>
@@ -334,7 +333,6 @@
       document.getElementById('audioPlayerEl').removeAttribute('src');
       document.getElementById('floatingPill').classList.add('hidden');
       document.getElementById('shortsToolbar').classList.add('hidden');
-      document.getElementById('modeToggleBtn').classList.add('hidden');
     }
 
     function updateControls() {
@@ -455,8 +453,6 @@
 
     async function openPdfShorts(url) {
       currentMode = 'shorts';
-      document.getElementById('modeToggleBtn').textContent = 'تحسين الخط';
-      document.getElementById('modeToggleBtn').classList.toggle('hidden', url.startsWith('blob:'));
       document.getElementById('shortsToolbar').classList.remove('hidden');
       showOnly('loadingView');
       document.getElementById('loadingText').textContent = 'جاري فتح الملف...';
@@ -511,9 +507,6 @@
     function openGview(url, kind) {
       cleanup();
       currentMode = 'gview';
-      const toggle = document.getElementById('modeToggleBtn');
-      toggle.textContent = kind === 'pdf' ? 'وضع الشورتس' : 'عارض Office';
-      toggle.classList.remove('hidden');
       showOnly('altView');
       document.getElementById('altFrame').src = 'https://docs.google.com/gview?embedded=true&url=' + encodeURIComponent(url);
     }
@@ -521,9 +514,6 @@
     function openOfficeViewer(url) {
       cleanup();
       currentMode = 'office';
-      const toggle = document.getElementById('modeToggleBtn');
-      toggle.textContent = 'عارض Google';
-      toggle.classList.remove('hidden');
       showOnly('altView');
       document.getElementById('altFrame').src = 'https://view.officeapps.live.com/op/embed.aspx?src=' + encodeURIComponent(url);
     }
@@ -654,16 +644,6 @@
     }
 
     // --- الأحداث ---
-    document.getElementById('modeToggleBtn').addEventListener('click', () => {
-      if (!currentUrl) return;
-      if (currentKind === 'pdf') {
-        if (currentMode === 'shorts') openGview(currentUrl, 'pdf');
-        else openPdfShorts(currentUrl);
-      } else if (currentKind === 'office') {
-        if (currentMode === 'office') openGview(currentUrl, 'office');
-        else openOfficeViewer(currentUrl);
-      }
-    });
 
     document.getElementById('saveOfflineBtn').addEventListener('click', async () => {
       if (!currentUrl || currentUrl.startsWith('blob:') || !('caches' in window)) return;
