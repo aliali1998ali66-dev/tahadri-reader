@@ -657,19 +657,20 @@
         }
         return openOfficeViewer(url);
       }
+      // دعم تلقائي لروابط Google Drive (يفتحها داخل نفس النافذة عبر /preview بدون حد 25MB!)
+      const driveMatch = String(url || '').match(/drive\.google\.com\/(?:file\/d\/|open\?id=)([a-zA-Z0-9_-]{10,})/i);
+      if (driveMatch && driveMatch[1]) {
+        const previewUrl = `https://drive.google.com/file/d/${driveMatch[1]}/preview`;
+        cleanup();
+        currentMode = 'gdrive';
+        showOnly('altView');
+        document.getElementById('altFrame').src = previewUrl;
+        return;
+      }
+
       if (kind === 'pdf') {
         if (url.startsWith('blob:')) return openPdfShorts(url);
-        showOnly('loadingView');
-        document.getElementById('loadingText').textContent = 'جاري تجهيز الكتاب...';
-        if ('caches' in window) {
-          try {
-            const cache = await caches.open(CACHE_NAME);
-            if (await cache.match(url)) return openPdfShorts(url);
-          } catch (e) {}
-        }
-        const size = await getFileSize(url);
-        if (size > 0 && size < GOOGLE_MAX_BYTES) return openGview(url, 'pdf');
-        return openPdfShorts(url);
+        return openGview(url, 'pdf');
       }
       openFallback(currentTitle, url);
     }
@@ -796,7 +797,31 @@
         btn.className = 'w-full text-right px-3 py-2.5 rounded-xl bg-slate-50 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-slate-700/80 border border-slate-200/70 dark:border-slate-700/70 text-xs font-bold cursor-pointer flex items-center justify-between gap-2 transition';
         const safeTitle = String(b.title || 'كتاب').replace(/[<>]/g, '');
         const sub = b.subject ? ` <span class="text-[10px] font-semibold text-slate-400">(${String(b.subject).replace(/[<>]/g, '')})</span>` : '';
-        btn.innerHTML = `<span class="truncate">${getKindIcon(kind)} ${safeTitle}${sub}</span><span class="text-indigo-600 dark:text-indigo-400 shrink-0 text-[11px]">فتح</span>`;
+        const sizeId = 'rdSize_' + Math.random().toString(36).slice(2, 9);
+        btn.innerHTML = `<span class="truncate">${getKindIcon(kind)} ${safeTitle}${sub}</span><span class="flex items-center gap-1.5 shrink-0"><span id="${sizeId}" class="hidden px-1.5 py-0.5 rounded-md bg-slate-200/80 dark:bg-slate-700 text-slate-600 dark:text-slate-300 text-[10px] font-bold"></span><span class="text-indigo-600 dark:text-indigo-400 text-[11px]">فتح</span></span>`;
+        if (b.url && !/drive\.google\.com/i.test(b.url)) {
+          const elSize = () => document.getElementById(sizeId);
+          window.__rdSizes = window.__rdSizes || (() => { try { return JSON.parse(localStorage.getItem('tahadri_book_sizes_v1') || '{}') || {}; } catch (e) { return {}; } })();
+          const fmt = bytes => {
+            if (!bytes || bytes <= 0) return '';
+            if (bytes < 1024 * 1024) return Math.round(bytes / 1024) + ' KB';
+            const mb = bytes / (1024 * 1024);
+            return (mb >= 10 ? Math.round(mb) : mb.toFixed(1).replace(/\.0$/, '')) + ' MB';
+          };
+          if (window.__rdSizes[b.url]) {
+            setTimeout(() => { const s = elSize(); if (s) { s.textContent = fmt(window.__rdSizes[b.url]); s.classList.remove('hidden'); } }, 0);
+          } else {
+            fetch(b.url, { method: 'HEAD' }).then(r => {
+              const len = parseInt(r.headers.get('content-length') || '0', 10);
+              if (len > 0) {
+                window.__rdSizes[b.url] = len;
+                try { localStorage.setItem('tahadri_book_sizes_v1', JSON.stringify(window.__rdSizes)); } catch (e) {}
+                const s = elSize();
+                if (s) { s.textContent = fmt(len); s.classList.remove('hidden'); }
+              }
+            }).catch(() => {});
+          }
+        }
         btn.onclick = () => openFile(b.title || 'كتاب', b.url);
         listEl.appendChild(btn);
       });
