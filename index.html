@@ -94,12 +94,38 @@
         <button id="openUrlBtn" type="button" class="px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-indigo-500 text-white text-xs sm:text-sm font-bold cursor-pointer">فتح</button>
       </div>
 
+      <!-- مكتبة الكتب المباشرة من Supabase -->
+      <div id="librarySection" class="text-right pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <div class="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+            <span>📚 مكتبة تحضيري</span>
+            <span id="libraryCount" class="px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400 text-[10px] font-extrabold">...</span>
+          </div>
+          <button id="ownerStatsBtn" type="button" title="إحصائيات المالك" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 text-[10px] font-bold cursor-pointer">🔒 إحصائيات</button>
+        </div>
+        <input id="librarySearchInput" type="search" placeholder="ابحث باسم الكتاب أو المادة..." class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        <div id="libraryList" class="space-y-1.5 max-h-64 overflow-y-auto pr-0.5">
+          <div class="text-xs text-slate-400 text-center py-3">جاري تحميل مكتبة الكتب...</div>
+        </div>
+      </div>
+
       <div id="recentSection" class="hidden text-right pt-2 border-t border-slate-200 dark:border-slate-800 space-y-2">
         <div class="text-xs font-bold text-slate-500 dark:text-slate-400">آخر الملفات المفتوحة</div>
         <div id="recentList" class="space-y-1.5"></div>
       </div>
     </div>
   </main>
+
+  <!-- نافذة إحصائيات فتح الكتب (للمالك فقط) -->
+  <div id="statsModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-700 shadow-2xl max-w-md w-full p-5 space-y-4 max-h-[85vh] flex flex-col">
+      <div class="flex items-center justify-between">
+        <div class="font-bold text-base">إحصائيات فتح الكتب</div>
+        <button id="closeStatsModal" type="button" class="text-slate-400 hover:text-slate-700 dark:hover:text-slate-100 text-xl font-bold px-1 cursor-pointer">×</button>
+      </div>
+      <div id="statsBody" class="overflow-y-auto space-y-2 text-xs"></div>
+    </div>
+  </div>
 
   <!-- حالة التحميل -->
   <div id="loadingView" class="hidden flex-1 flex flex-col items-center justify-center gap-3 p-6 text-center">
@@ -178,6 +204,10 @@
     const RECENT_KEY = 'tahadri_reader_recent_v1';
     const PROGRESS_KEY = 'tahadri_reader_progress_v1';
     const CACHE_NAME = 'tahadri-reader-files-v1';
+    const SUPABASE_URL = 'https://jgaphrwdhfyfnmfwzktz.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_KkNeg4NnGPale7cl6hyOZg_UcO66nJ8';
+    const OWNER_PIN_HASH = '5070';
+    let supabaseBooks = [];
     const GOOGLE_MAX_BYTES = 20 * 1024 * 1024;
     const PDFJS_LATEST_VER = '6.5.438';
 
@@ -598,6 +628,7 @@
       document.getElementById('fileTitle').textContent = currentTitle;
       document.title = currentTitle + ' — قارئ تحضيري';
       addRecent(currentTitle, url, kind);
+      recordBookView(currentTitle, url);
       checkCacheAndUpdateBtn(url);
 
       if (kind === 'image') {
@@ -721,6 +752,111 @@
       openFile(guessName, u);
     });
 
+    // --- ربط Supabase: مكتبة الكتب المباشرة + إحصائيات فتح الكتب ---
+    async function loadSupabaseLibrary() {
+      const listEl = document.getElementById('libraryList');
+      const countEl = document.getElementById('libraryCount');
+      if (!listEl) return;
+      try {
+        const res = await fetch(`${SUPABASE_URL}/rest/v1/site_state?id=eq.main&select=data`, {
+          headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` }
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const rows = await res.json();
+        const data = rows && rows[0] && rows[0].data ? rows[0].data : {};
+        supabaseBooks = Array.isArray(data.books)
+          ? data.books.filter(b => b && b.url && String(b.url).trim())
+          : [];
+        if (countEl) countEl.textContent = String(supabaseBooks.length);
+        renderSupabaseLibrary('');
+      } catch (e) {
+        if (countEl) countEl.textContent = '0';
+        listEl.innerHTML = '<div class="text-xs text-slate-400 text-center py-3">تعذّر تحميل المكتبة حالياً</div>';
+      }
+    }
+
+    function renderSupabaseLibrary(query) {
+      const listEl = document.getElementById('libraryList');
+      if (!listEl) return;
+      const q = String(query || '').trim().toLowerCase();
+      const filtered = supabaseBooks.filter(b => {
+        if (!q) return true;
+        return String(b.title || '').toLowerCase().includes(q)
+          || String(b.subject || '').toLowerCase().includes(q);
+      });
+      if (!filtered.length) {
+        listEl.innerHTML = '<div class="text-xs text-slate-400 text-center py-3">لا توجد كتب مطابقة</div>';
+        return;
+      }
+      listEl.innerHTML = '';
+      filtered.forEach(b => {
+        const kind = detectKind(b.title || '', b.url || '');
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'w-full text-right px-3 py-2.5 rounded-xl bg-slate-50 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-slate-700/80 border border-slate-200/70 dark:border-slate-700/70 text-xs font-bold cursor-pointer flex items-center justify-between gap-2 transition';
+        const safeTitle = String(b.title || 'كتاب').replace(/[<>]/g, '');
+        const sub = b.subject ? ` <span class="text-[10px] font-semibold text-slate-400">(${String(b.subject).replace(/[<>]/g, '')})</span>` : '';
+        btn.innerHTML = `<span class="truncate">${getKindIcon(kind)} ${safeTitle}${sub}</span><span class="text-indigo-600 dark:text-indigo-400 shrink-0 text-[11px]">فتح</span>`;
+        btn.onclick = () => openFile(b.title || 'كتاب', b.url);
+        listEl.appendChild(btn);
+      });
+    }
+
+    function recordBookView(title, url) {
+      if (!url || url.startsWith('blob:')) return;
+      fetch(`${SUPABASE_URL}/rest/v1/rpc/increment_book_view`, {
+        method: 'POST',
+        headers: {
+          'apikey': SUPABASE_KEY,
+          'Authorization': `Bearer ${SUPABASE_KEY}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ p_url: String(url), p_title: String(title || 'ملف') })
+      }).catch(() => {});
+    }
+
+    async function openOwnerStats() {
+      const pin = window.prompt('أدخل رمز المالك لعرض الإحصائيات:');
+      if (!pin) return;
+      if (pin.trim() !== OWNER_PIN_HASH) {
+        showToast('رمز المالك غير صحيح');
+        return;
+      }
+      const modal = document.getElementById('statsModal');
+      const body = document.getElementById('statsBody');
+      body.innerHTML = '<div class="text-center text-slate-400 py-4">جاري جلب الإحصائيات...</div>';
+      modal.classList.remove('hidden');
+      try {
+        const res = await fetch(`${SUPABASE_URL}/rest/v1/book_views?select=title,view_count,last_viewed_at&order=view_count.desc&limit=50`, {
+          headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` }
+        });
+        if (!res.ok) throw new Error('missing table');
+        const rows = await res.json();
+        if (!Array.isArray(rows) || !rows.length) {
+          body.innerHTML = '<div class="text-center text-slate-400 py-4">لا توجد زيارات مسجّلة بعد.</div>';
+          return;
+        }
+        const total = rows.reduce((s, r) => s + (Number(r.view_count) || 0), 0);
+        body.innerHTML = `<div class="p-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-bold text-center">إجمالي مرات فتح الملفات: ${total}</div>` +
+          rows.map(r => {
+            const safeT = String(r.title || 'ملف').replace(/[<>]/g, '');
+            return `<div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700/70">
+              <span class="font-bold truncate">${safeT}</span>
+              <span class="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 font-extrabold shrink-0">${Number(r.view_count) || 0}</span>
+            </div>`;
+          }).join('');
+      } catch (e) {
+        body.innerHTML = '<div class="text-center text-amber-600 dark:text-amber-400 py-4">جدول <code>book_views</code> غير مضاف بعد في Supabase. شغّل كود SQL المرسل لك لتفعيل الإحصائيات.</div>';
+      }
+    }
+
+    document.getElementById('librarySearchInput').addEventListener('input', e => renderSupabaseLibrary(e.target.value));
+    document.getElementById('ownerStatsBtn').addEventListener('click', openOwnerStats);
+    document.getElementById('closeStatsModal').addEventListener('click', () => document.getElementById('statsModal').classList.add('hidden'));
+    document.getElementById('statsModal').addEventListener('click', e => {
+      if (e.target.id === 'statsModal') document.getElementById('statsModal').classList.add('hidden');
+    });
+
     (function init() {
       const params = new URLSearchParams(location.search);
       const url = params.get('url');
@@ -728,6 +864,7 @@
       const back = params.get('back');
       if (back) document.getElementById('backBtn').href = back;
       renderRecent();
+      loadSupabaseLibrary();
       if (url) openFile(title, url);
     })();
   </script>
