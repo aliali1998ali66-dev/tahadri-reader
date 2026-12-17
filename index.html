@@ -620,59 +620,18 @@
     }
 
     async function openFile(title, url, mime) {
+      if (!url) return;
       cleanup();
       currentUrl = url;
-      currentTitle = title || 'ملف';
+      currentTitle = title || 'كتاب';
       const kind = detectKind(title, url, mime);
-      currentKind = kind;
-      document.getElementById('fileTitle').textContent = currentTitle;
-      document.title = currentTitle + ' — قارئ تحضيري';
       addRecent(currentTitle, url, kind);
       recordBookView(currentTitle, url);
-      checkCacheAndUpdateBtn(url);
-
-      if (kind === 'image') {
-        imgZoom = 1.0;
-        const img = document.getElementById('imagePreviewEl');
-        img.src = url;
-        img.style.transform = 'scale(1)';
-        document.getElementById('imgZoomLabel').textContent = '100%';
-        return showOnly('imageView');
-      }
-      if (kind === 'video') {
-        document.getElementById('videoPlayerEl').src = url;
-        return showOnly('videoView');
-      }
-      if (kind === 'audio') {
-        document.getElementById('audioTitle').textContent = currentTitle;
-        document.getElementById('audioPlayerEl').src = url;
-        return showOnly('audioView');
-      }
-      if (kind === 'text') {
-        return openTextFile(url, getExt(url) || getExt(title));
-      }
-      if (kind === 'office') {
-        if (url.startsWith('blob:')) {
-          return openFallback(currentTitle, url, 'ملفات Word وPowerPoint وExcel تحتاج رابطاً على الإنترنت لفتحها بالعارض المدمج. يمكنك تحميلها أو رفعها أولاً.');
-        }
-        return openOfficeViewer(url);
-      }
-      // دعم تلقائي لروابط Google Drive (يفتحها داخل نفس النافذة عبر /preview بدون حد 25MB!)
-      const driveMatch = String(url || '').match(/drive\.google\.com\/(?:file\/d\/|open\?id=)([a-zA-Z0-9_-]{10,})/i);
-      if (driveMatch && driveMatch[1]) {
-        const previewUrl = `https://drive.google.com/file/d/${driveMatch[1]}/preview`;
-        cleanup();
-        currentMode = 'gdrive';
-        showOnly('altView');
-        document.getElementById('altFrame').src = previewUrl;
-        return;
-      }
-
-      if (kind === 'pdf') {
-        if (url.startsWith('blob:')) return openPdfShorts(url);
-        return openGview(url, 'pdf');
-      }
-      openFallback(currentTitle, url);
+      const driveMatch = String(url).match(/drive\.google\.com\/(?:file\/d\/|open\?id=)([a-zA-Z0-9_-]{10,})/i);
+      const target = (driveMatch && driveMatch[1])
+        ? `https://drive.google.com/file/d/${driveMatch[1]}/view`
+        : `https://docs.google.com/viewerng/viewer?url=${encodeURIComponent(url)}`;
+      window.location.href = target;
     }
 
     // --- الأحداث ---
