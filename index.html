@@ -9,6 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body {
@@ -141,8 +142,11 @@
           </p>
         </div>
         <div class="flex flex-wrap gap-2 shrink-0">
+          <button id="openUploadWebpBtn" type="button" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold cursor-pointer">
+            + رفع صور كتاب للجميع
+          </button>
           <button id="openAddModalBtn" type="button" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold cursor-pointer">
-            + إضافة كتاب برابط
+            + إضافة برابط
           </button>
           <label class="px-4 py-2 rounded-xl surface border border-slate-300 text-main text-xs font-extrabold cursor-pointer">
             اختيار صور من الجهاز
@@ -251,6 +255,48 @@
 
       <button id="saveBookBtn" type="button" class="w-full py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-black cursor-pointer">
         حفظ وفتح الكتاب
+      </button>
+    </div>
+  </div>
+
+
+  <!-- ========== MODAL: UPLOAD WEBP BOOK TO SUPABASE (NO GITHUB!) ========== -->
+  <div id="uploadWebpModal" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="surface bg-white rounded-3xl border border-slate-200 w-full max-w-md p-5 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-base font-black text-main">رفع كتاب WebP مباشرة للطلاب</h2>
+          <p class="text-[11px] font-bold text-sub">ينرفع على Supabase مباشرة بدون GitHub</p>
+        </div>
+        <button id="closeUploadWebpBtn" type="button" class="text-sub font-black text-lg cursor-pointer px-1">✕</button>
+      </div>
+
+      <div class="space-y-3 text-xs font-bold">
+        <div>
+          <label class="block text-sub mb-1">اسم الكتاب أو الملزمة</label>
+          <input id="upTitleInput" type="text" placeholder="مثال: ملزمة الحاسوب — الوحدة الأولى" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-main" />
+        </div>
+        <div>
+          <label class="block text-sub mb-1">رمز المالك</label>
+          <input id="upPinInput" type="password" inputmode="numeric" placeholder="أدخل رمز التعديل" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-main" />
+        </div>
+        <div>
+          <label class="block text-sub mb-1">اختيار صور الصفحات بعد فك الضغط (page_001.webp ...)</label>
+          <label class="block w-full px-3 py-3 rounded-xl border-2 border-dashed border-emerald-400 bg-emerald-50/50 text-emerald-900 text-center cursor-pointer hover:bg-emerald-50">
+            <span id="upFilesLabel">اضغط لاختيار جميع صور الصفحات</span>
+            <input id="upFilesInput" type="file" accept="image/webp,image/jpeg,image/png" multiple class="hidden" />
+          </label>
+        </div>
+        <div id="upProgressWrap" class="hidden space-y-1.5">
+          <div class="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
+            <div id="upProgressBar" class="h-full bg-emerald-600 transition-all duration-150" style="width:0%"></div>
+          </div>
+          <div id="upProgressText" class="text-[11px] font-extrabold text-emerald-700 text-center">جاري التجهيز...</div>
+        </div>
+      </div>
+
+      <button id="startUploadWebpBtn" type="button" class="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-black cursor-pointer">
+        رفع وحفظ للجميع
       </button>
     </div>
   </div>
@@ -389,7 +435,7 @@
 
     function renderLibrary() {
       const q = (document.getElementById('searchInput').value || '').trim().toLowerCase();
-      const all = [...BUILTIN_BOOKS, ...state.books, DEMO_BOOK];
+      const all = [...BUILTIN_BOOKS, ...(state.cloudBooks || []), ...state.books, DEMO_BOOK];
       const filtered = q ? all.filter(b => (b.title || '').toLowerCase().includes(q)) : all;
       const container = document.getElementById('booksList');
       container.innerHTML = '';
@@ -408,7 +454,7 @@
           <div>
             <div class="flex items-start justify-between gap-2">
               <h3 class="text-sm sm:text-base font-black text-main leading-snug"></h3>
-              ${book.isBuiltin ? `<span class="shrink-0 px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-900 text-[10px] font-black">جاهز</span>` : (book.isDemo ? `<span class="shrink-0 px-2 py-0.5 rounded-lg bg-amber-100 text-amber-900 text-[10px] font-black">تجريبي</span>` : '')}
+              ${(book.isBuiltin || book.isCloud) ? `<span class="shrink-0 px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-900 text-[10px] font-black">جاهز</span>` : (book.isDemo ? `<span class="shrink-0 px-2 py-0.5 rounded-lg bg-amber-100 text-amber-900 text-[10px] font-black">تجريبي</span>` : '')}
             </div>
             <div class="flex flex-wrap items-center gap-2 mt-2 text-[11px] font-bold text-sub">
               <span>${total} صفحة</span>
@@ -428,6 +474,7 @@
         const delBtn = card.querySelector('[data-del]');
         if (delBtn) {
           delBtn.addEventListener('click', () => {
+            if (book.isCloud) { deleteCloudBook(book); return; }
             state.books = state.books.filter(x => x.id !== book.id);
             saveBooks();
             renderLibrary();
@@ -680,6 +727,172 @@
       }
       renderLibrary();
     })();
+
+    // === Supabase Direct WebP Upload & Live Shared Library (No GitHub needed!) ===
+    const SUPABASE_URL = 'https://jgaphrwdhfyfnmfwzktz.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_KkNeg4NnGPale7cl6hyOZg_UcO66nJ8';
+    const SUPABASE_BUCKET = 'books';
+    const WEBP_INDEX_PATH = 'webp_index.json';
+    const OWNER_PIN = '5070';
+    const sbClient = (window.supabase && window.supabase.createClient)
+      ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY)
+      : null;
+
+    state.cloudBooks = [];
+
+    async function loadCloudBooks() {
+      if (!sbClient) return;
+      try {
+        const url = `${SUPABASE_URL}/storage/v1/object/public/${SUPABASE_BUCKET}/${WEBP_INDEX_PATH}?t=${Date.now()}`;
+        const res = await fetch(url);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (Array.isArray(data)) {
+          state.cloudBooks = data.map(b => ({ ...b, isCloud: true }));
+          renderLibrary();
+          // Also handle direct ?book=<id> if it's a cloud book
+          const bookId = new URLSearchParams(window.location.search).get('book');
+          if (bookId && !state.currentBook) {
+            const hit = state.cloudBooks.find(b => b.id === bookId);
+            if (hit) {
+              document.getElementById('libraryView').classList.add('hidden');
+              const backBtn = document.getElementById('backToLibBtn');
+              if (backBtn) {
+                backBtn.textContent = '→ تحضيري';
+                backBtn.onclick = () => { window.location.href = 'https://tahadri5.vercel.app/#booksSection'; };
+              }
+              openBook(hit);
+            }
+          }
+        }
+      } catch (e) {}
+    }
+
+    async function saveCloudIndex(list) {
+      const clean = list.map(({ isCloud, _resolvedPages, ...rest }) => rest);
+      const blob = new Blob([JSON.stringify(clean, null, 2)], { type: 'application/json' });
+      const { error } = await sbClient.storage.from(SUPABASE_BUCKET).upload(WEBP_INDEX_PATH, blob, {
+        upsert: true,
+        contentType: 'application/json',
+        cacheControl: '0'
+      });
+      if (error) throw error;
+    }
+
+    async function deleteCloudBook(book) {
+      const pin = prompt('أدخل رمز المالك لحذف هذا الكتاب من الموقع:');
+      if (pin !== OWNER_PIN) { showToast('رمز المالك غير صحيح'); return; }
+      try {
+        state.cloudBooks = state.cloudBooks.filter(x => x.id !== book.id);
+        await saveCloudIndex(state.cloudBooks);
+        renderLibrary();
+        showToast('تم حذف الكتاب من المكتبة المشتركة');
+      } catch (e) {
+        showToast('تعذّر الحذف من Supabase');
+      }
+    }
+
+    const upModal = document.getElementById('uploadWebpModal');
+    const upFilesInput = document.getElementById('upFilesInput');
+    const upFilesLabel = document.getElementById('upFilesLabel');
+    const upProgressWrap = document.getElementById('upProgressWrap');
+    const upProgressBar = document.getElementById('upProgressBar');
+    const upProgressText = document.getElementById('upProgressText');
+    let selectedUploadFiles = [];
+
+    document.getElementById('openUploadWebpBtn').addEventListener('click', () => {
+      upModal.classList.remove('hidden');
+      upProgressWrap.classList.add('hidden');
+    });
+    document.getElementById('closeUploadWebpBtn').addEventListener('click', () => upModal.classList.add('hidden'));
+
+    upFilesInput.addEventListener('change', (e) => {
+      selectedUploadFiles = Array.from(e.target.files || []).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+      if (!selectedUploadFiles.length) {
+        upFilesLabel.textContent = 'اضغط لاختيار جميع صور الصفحات';
+        return;
+      }
+      const totalBytes = selectedUploadFiles.reduce((s, f) => s + f.size, 0);
+      const sz = totalBytes >= 1024 * 1024
+        ? (totalBytes / (1024 * 1024)).toFixed(1) + ' MB'
+        : Math.round(totalBytes / 1024) + ' KB';
+      upFilesLabel.textContent = `تم اختيار ${selectedUploadFiles.length} صورة (${sz})`;
+    });
+
+    document.getElementById('startUploadWebpBtn').addEventListener('click', async () => {
+      if (!sbClient) { showToast('مكتبة Supabase غير متوفرة'); return; }
+      const title = document.getElementById('upTitleInput').value.trim();
+      const pin = document.getElementById('upPinInput').value.trim();
+      if (pin !== OWNER_PIN) { showToast('رمز المالك غير صحيح'); return; }
+      if (!title) { showToast('اكتب اسم الكتاب أو الملزمة'); return; }
+      if (!selectedUploadFiles.length) { showToast('اختار صور الصفحات أولاً'); return; }
+
+      const btn = document.getElementById('startUploadWebpBtn');
+      btn.disabled = true;
+      btn.classList.add('opacity-60');
+      upProgressWrap.classList.remove('hidden');
+
+      const bookId = 'webp-' + Date.now();
+      const folder = `webp/${bookId}`;
+      const total = selectedUploadFiles.length;
+      let totalBytes = 0;
+
+      try {
+        for (let i = 0; i < total; i++) {
+          const file = selectedUploadFiles[i];
+          totalBytes += file.size;
+          const ext = (file.name.split('.').pop() || 'webp').toLowerCase();
+          const num = String(i + 1).padStart(3, '0');
+          const storagePath = `${folder}/page_${num}.${ext}`;
+          upProgressText.textContent = `جاري رفع صفحة ${i + 1} من ${total}...`;
+          upProgressBar.style.width = `${Math.round(((i) / total) * 100)}%`;
+
+          const { error } = await sbClient.storage.from(SUPABASE_BUCKET).upload(storagePath, file, {
+            upsert: true,
+            contentType: file.type || 'image/webp',
+            cacheControl: '31536000'
+          });
+          if (error) throw error;
+        }
+
+        const firstExt = (selectedUploadFiles[0].name.split('.').pop() || 'webp').toLowerCase();
+        const sizeLabel = totalBytes >= 1024 * 1024
+          ? `${(totalBytes / (1024 * 1024)).toFixed(1)} MB (${total} صفحة)`
+          : `${Math.round(totalBytes / 1024)} KB (${total} صفحة)`;
+
+        const newBook = {
+          id: bookId,
+          title,
+          baseUrl: `${SUPABASE_URL}/storage/v1/object/public/${SUPABASE_BUCKET}/${folder}`,
+          count: total,
+          prefix: 'page_',
+          pad: 3,
+          ext: firstExt,
+          sizeLabel
+        };
+
+        upProgressText.textContent = 'جاري حفظ الكتاب في قائمة الطلاب...';
+        upProgressBar.style.width = '100%';
+        state.cloudBooks = [newBook, ...state.cloudBooks];
+        await saveCloudIndex(state.cloudBooks);
+
+        selectedUploadFiles = [];
+        upFilesInput.value = '';
+        upFilesLabel.textContent = 'اضغط لاختيار جميع صور الصفحات';
+        document.getElementById('upTitleInput').value = '';
+        upModal.classList.add('hidden');
+        renderLibrary();
+        showToast('تم رفع الكتاب بنجاح وهو متاح الآن لكل الطلاب! ✓');
+      } catch (err) {
+        upProgressText.textContent = 'فشل الرفع — تأكد من الاتصال وحاول مجدداً.';
+        showToast('حدث خطأ أثناء الرفع إلى Supabase');
+      } finally {
+        btn.disabled = false;
+        btn.classList.remove('opacity-60');
+      }
+    });
+
+    loadCloudBooks();
   </script>
 </body>
 </html>
