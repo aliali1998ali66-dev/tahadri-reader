@@ -126,9 +126,14 @@
             <p class="text-[11px] font-bold text-indigo-600">صفحة بصفحة WebP — بدون تقطيع عربي</p>
           </div>
         </div>
-        <button id="themeBtn" type="button" class="h-9 px-3 rounded-xl surface border border-slate-200 text-xs font-extrabold text-main cursor-pointer">
-          الوضع الليلي
-        </button>
+        <div class="flex items-center gap-2 shrink-0">
+          <a href="https://tahadri5.vercel.app/#booksSection" class="h-9 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold inline-flex items-center justify-center whitespace-nowrap">
+            → تحضيري
+          </a>
+          <button id="themeBtn" type="button" class="h-9 px-3 rounded-xl surface border border-slate-200 text-xs font-extrabold text-main cursor-pointer whitespace-nowrap">
+            الوضع الليلي
+          </button>
+        </div>
       </div>
     </header>
 
@@ -526,16 +531,39 @@
       showToast('تمت إزالة النسخة المحفوظة بدون نت');
     }
 
+    function extractSupabaseObjectPath(url) {
+      if (!url || typeof SUPABASE_URL === 'undefined' || typeof SUPABASE_BUCKET === 'undefined') return null;
+      const prefix = `${SUPABASE_URL}/storage/v1/object/public/${SUPABASE_BUCKET}/`;
+      const raw = String(url).trim();
+      if (!raw.startsWith(prefix)) return null;
+      return decodeURIComponent(raw.slice(prefix.length).split('?')[0]);
+    }
+
     async function fetchPageWithRetry(url, retries = 2) {
       let lastErr = null;
+      const sbPath = extractSupabaseObjectPath(url);
       for (let attempt = 0; attempt <= retries; attempt++) {
         try {
           const res = await fetch(url);
           if (res && res.ok) return res;
           lastErr = new Error(res ? `HTTP ${res.status}` : 'فشل التحميل');
-          if (res && res.status === 404) break;
         } catch (err) {
           lastErr = err;
+        }
+        // Fallback: download directly via Supabase SDK when available
+        if (sbPath && typeof sbClient !== 'undefined' && sbClient) {
+          try {
+            const { data: blob, error: dlErr } = await sbClient.storage.from(SUPABASE_BUCKET).download(sbPath);
+            if (!dlErr && blob) {
+              return new Response(blob, {
+                status: 200,
+                headers: { 'Content-Type': blob.type || 'image/webp' }
+              });
+            }
+            if (dlErr) lastErr = dlErr;
+          } catch (sdkErr) {
+            lastErr = sdkErr;
+          }
         }
         if (attempt < retries) {
           await new Promise(r => setTimeout(r, 450 * (attempt + 1)));
