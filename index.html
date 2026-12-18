@@ -185,7 +185,7 @@
             <span class="text-sub">/</span>
             <span id="totalPagesLabel" class="text-sub px-0.5">0</span>
           </div>
-          <button id="readerOfflineBtn" type="button" title="حفظ الكتاب بدون نت" class="inline-flex items-center justify-center h-9 px-2.5 rounded-xl surface border border-slate-200 text-[11px] font-extrabold text-main cursor-pointer whitespace-nowrap">بدون نت</button>
+          <button id="readerOfflineBtn" type="button" title="حفظ بدون نت" class="inline-flex items-center justify-center h-9 px-2.5 rounded-xl surface border border-slate-200 text-[11px] font-extrabold text-main cursor-pointer whitespace-nowrap">حفظ بدون نت</button>
           <button id="zoomOutBtn" type="button" title="تصغير" class="hidden sm:inline-flex items-center justify-center w-9 h-9 rounded-xl surface border border-slate-200 text-sm font-black text-main cursor-pointer">−</button>
           <button id="zoomInBtn" type="button" title="تكبير" class="hidden sm:inline-flex items-center justify-center w-9 h-9 rounded-xl surface border border-slate-200 text-sm font-black text-main cursor-pointer">+</button>
           <button id="readerThemeBtn" type="button" title="الوضع الليلي" class="inline-flex items-center justify-center w-9 h-9 rounded-xl surface border border-slate-200 text-xs font-black text-main cursor-pointer">◐</button>
@@ -439,12 +439,12 @@
       offlineBusy: {}
     };
 
-    function showToast(msg) {
+    function showToast(msg, ms = 3200) {
       const el = document.getElementById('toast');
       el.textContent = msg;
       el.classList.remove('hidden');
       clearTimeout(el._t);
-      el._t = setTimeout(() => el.classList.add('hidden'), 2400);
+      el._t = setTimeout(() => el.classList.add('hidden'), ms);
     }
 
     function applyTheme(mode) {
@@ -505,7 +505,7 @@
         btn.textContent = 'محفوظ ✓';
         btn.className = 'inline-flex items-center justify-center h-9 px-2.5 rounded-xl bg-emerald-100 text-emerald-900 border border-emerald-300 text-[11px] font-extrabold cursor-pointer whitespace-nowrap';
       } else {
-        btn.textContent = 'بدون نت';
+        btn.textContent = 'حفظ بدون نت';
         btn.className = 'inline-flex items-center justify-center h-9 px-2.5 rounded-xl surface border border-slate-200 text-[11px] font-extrabold text-main cursor-pointer whitespace-nowrap';
       }
     }
@@ -526,10 +526,28 @@
       showToast('تمت إزالة النسخة المحفوظة بدون نت');
     }
 
+    async function fetchPageWithRetry(url, retries = 2) {
+      let lastErr = null;
+      for (let attempt = 0; attempt <= retries; attempt++) {
+        try {
+          const res = await fetch(url);
+          if (res && res.ok) return res;
+          lastErr = new Error(res ? `HTTP ${res.status}` : 'فشل التحميل');
+          if (res && res.status === 404) break;
+        } catch (err) {
+          lastErr = err;
+        }
+        if (attempt < retries) {
+          await new Promise(r => setTimeout(r, 450 * (attempt + 1)));
+        }
+      }
+      throw lastErr || new Error('فشل التحميل');
+    }
+
     async function saveBookOffline(book) {
       if (!book || book.isDemo || String(book.id || '').startsWith('local-')) return;
       if (!('caches' in window)) {
-        showToast('متصفحك لا يدعم الحفظ بدون نت (يتطلب https)');
+        showToast('المتصفح ما يدعم الحفظ بدون نت — افتح الموقع من Chrome أو Safari', 4500);
         return;
       }
       if (state.offlineBusy[book.id]) return;
@@ -547,21 +565,37 @@
       renderLibrary();
       updateReaderOfflineBtn();
 
+      let cache = null;
       try {
-        const cache = await caches.open(OFFLINE_CACHE_NAME);
+        cache = await caches.open(OFFLINE_CACHE_NAME);
+      } catch (e) {
+        delete state.offlineBusy[book.id];
+        renderLibrary();
+        updateReaderOfflineBtn();
+        showToast('افتح رابط الموقع المباشر لتفعيل الحفظ بدون نت', 4500);
+        return;
+      }
+
+      try {
         let done = 0;
         let nextIdx = 0;
-        const CONCURRENCY = 4;
+        const savedUrls = [];
+        const CONCURRENCY = 3;
         async function worker() {
           while (nextIdx < total) {
             const idx = nextIdx++;
             const url = pages[idx];
-            const res = await fetch(url, { mode: 'cors' });
-            if (!res.ok) throw new Error(`صفحة ${idx + 1} (${res.status})`);
-            await cache.put(url, res.clone());
+            let res;
+            try {
+              res = await fetchPageWithRetry(url, 2);
+            } catch (err) {
+              throw new Error(`صفحة ${idx + 1}: ${(err && err.message) || 'تعذّر التحميل'}`);
+            }
+            await cache.put(url, res);
+            savedUrls.push(url);
             done++;
             if (state.offlineBusy[book.id]) state.offlineBusy[book.id].done = done;
-            if (done === total || done % 3 === 0) {
+            if (done === total || done % 2 === 0) {
               const btnEl = document.querySelector(`[data-offline-id="${book.id}"]`);
               if (btnEl) btnEl.textContent = `${done}/${total}`;
               if (state.currentBook && state.currentBook.id === book.id) updateReaderOfflineBtn();
@@ -569,12 +603,12 @@
           }
         }
         await Promise.all(Array.from({ length: Math.min(CONCURRENCY, total) }, () => worker()));
-        state.offlineMeta[book.id] = { count: total, savedAt: Date.now(), urls: pages };
+        state.offlineMeta[book.id] = { count: total, savedAt: Date.now(), urls: savedUrls };
         saveOfflineMeta();
-        showToast(`تم حفظ "${book.title}" بدون نت ✓`);
+        showToast(`تم حفظ "${book.title}" بدون نت ✓`, 3500);
       } catch (err) {
         const msg = (err && err.message) ? err.message : 'تحقق من الإنترنت';
-        showToast('تعذّر الحفظ بدون نت: ' + msg);
+        showToast('تعذّر الحفظ بدون نت — ' + msg, 5000);
       } finally {
         delete state.offlineBusy[book.id];
         renderLibrary();
@@ -641,7 +675,7 @@
             <button data-open class="flex-1 min-w-[100px] py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold cursor-pointer">
               ${lastP > 1 ? `أكمل من ص ${lastP}` : 'فتح الكتاب'}
             </button>
-            ${!book.isDemo ? `<button data-offline data-offline-id="${book.id}" class="px-2.5 py-2.5 rounded-xl ${isBookSavedOffline(book.id) ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200/80' : 'bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200/80'} text-xs font-extrabold cursor-pointer">${state.offlineBusy[book.id] ? `${state.offlineBusy[book.id].done}/${state.offlineBusy[book.id].total}` : (isBookSavedOffline(book.id) ? 'محفوظ ✓' : 'بدون نت')}</button>` : ''}
+            ${!book.isDemo ? `<button data-offline data-offline-id="${book.id}" class="px-2.5 py-2.5 rounded-xl ${isBookSavedOffline(book.id) ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200/80' : 'bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200/80'} text-xs font-extrabold cursor-pointer">${state.offlineBusy[book.id] ? `${state.offlineBusy[book.id].done}/${state.offlineBusy[book.id].total}` : (isBookSavedOffline(book.id) ? 'محفوظ ✓' : 'حفظ بدون نت')}</button>` : ''}
             ${!book.isDemo ? `<button data-edit class="px-2.5 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/80 text-xs font-extrabold cursor-pointer">تعديل</button>` : ''}
             ${!book.isDemo ? `<button data-del class="px-2.5 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/80 text-xs font-extrabold cursor-pointer">حذف</button>` : ''}
           </div>
