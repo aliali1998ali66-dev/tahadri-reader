@@ -292,7 +292,7 @@
           </label>
           <div id="upSortInfo" class="hidden mt-2 rounded-xl bg-indigo-50/70 border border-indigo-200 px-3 py-2 flex items-center justify-between gap-2 text-[11px] font-bold text-indigo-900">
             <span id="upSortText" class="truncate">تم الترتيب تلقائياً من 1</span>
-            <button id="reverseSortBtn" type="button" class="shrink-0 px-2 py-0.5 rounded-lg bg-white border border-indigo-200 text-indigo-700 font-extrabold cursor-pointer">عكس</button>
+            <button id="reverseSortBtn" type="button" class="shrink-0 px-2.5 py-0.5 rounded-lg bg-white border border-indigo-200 text-indigo-700 font-extrabold cursor-pointer">ترتيب تلقائي</button>
           </div>
         </div>
         <div id="upProgressWrap" class="hidden space-y-1.5">
@@ -338,7 +338,7 @@
           </label>
           <div id="editSortInfo" class="hidden mt-2 rounded-xl bg-indigo-50/70 border border-indigo-200 px-3 py-2 flex items-center justify-between gap-2 text-[11px] font-bold text-indigo-900">
             <span id="editSortText" class="truncate">تم الترتيب تلقائياً</span>
-            <button id="editReverseSortBtn" type="button" class="shrink-0 px-2 py-0.5 rounded-lg bg-white border border-indigo-200 text-indigo-700 font-extrabold cursor-pointer">عكس</button>
+            <button id="editReverseSortBtn" type="button" class="shrink-0 px-2.5 py-0.5 rounded-lg bg-white border border-indigo-200 text-indigo-700 font-extrabold cursor-pointer">ترتيب تلقائي</button>
           </div>
         </div>
         <div id="editProgressWrap" class="hidden space-y-1.5">
@@ -905,9 +905,9 @@
 
     document.getElementById('reverseSortBtn').addEventListener('click', () => {
       if (!selectedUploadFiles.length) return;
-      selectedUploadFiles.reverse();
+      selectedUploadFiles = sortPagesNumerically(selectedUploadFiles);
       updateSortPreview();
-      showToast('تم عكس ترتيب الصفحات');
+      showToast('تم ترتيب الصفحات تلقائياً من 1 إلى النهاية ✓');
     });
 
     upFilesInput.addEventListener('change', (e) => {
@@ -1152,9 +1152,9 @@
 
     document.getElementById('editReverseSortBtn').addEventListener('click', () => {
       if (!editSelectedFiles.length) return;
-      editSelectedFiles.reverse();
+      editSelectedFiles = sortPagesNumerically(editSelectedFiles);
       updateEditSortPreview();
-      showToast('تم عكس ترتيب الصفحات');
+      showToast('تم ترتيب الصفحات تلقائياً من 1 إلى النهاية ✓');
     });
 
     editFilesInput.addEventListener('change', (e) => {
