@@ -539,6 +539,24 @@
       return decodeURIComponent(raw.slice(prefix.length).split('?')[0]);
     }
 
+    function getAdaptiveConcurrency() {
+      try {
+        const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+        if (!conn) return 3;
+        if (conn.saveData) return 2;
+        const type = String(conn.effectiveType || '').toLowerCase();
+        const dl = Number(conn.downlink || 0);
+        if (type === 'slow-2g' || type === '2g') return 1;
+        if (type === '3g' || (dl > 0 && dl < 2)) return 2;
+        if (dl >= 10) return 6;
+        if (dl >= 5) return 4;
+        if (type === '4g') return 5;
+        return 3;
+      } catch {
+        return 3;
+      }
+    }
+
     async function fetchPageWithRetry(url, retries = 2) {
       let lastErr = null;
       const sbPath = extractSupabaseObjectPath(url);
@@ -608,16 +626,29 @@
         let done = 0;
         let nextIdx = 0;
         const savedUrls = [];
-        const CONCURRENCY = 3;
+        const missingPages = [];
+        const CONCURRENCY = getAdaptiveConcurrency();
         async function worker() {
           while (nextIdx < total) {
             const idx = nextIdx++;
             const url = pages[idx];
-            let res;
+            let res = null;
             try {
               res = await fetchPageWithRetry(url, 2);
             } catch (err) {
-              throw new Error(`صفحة ${idx + 1}: ${(err && err.message) || 'تعذّر التحميل'}`);
+              const em = String((err && err.message) || '');
+              if (em.includes('404') || em.toLowerCase().includes('not found')) {
+                missingPages.push(idx + 1);
+                done++;
+                if (state.offlineBusy[book.id]) state.offlineBusy[book.id].done = done;
+                if (done === total || done % 2 === 0) {
+                  const btnEl = document.querySelector(`[data-offline-id="${book.id}"]`);
+                  if (btnEl) btnEl.textContent = `${done}/${total}`;
+                  if (state.currentBook && state.currentBook.id === book.id) updateReaderOfflineBtn();
+                }
+                continue;
+              }
+              throw new Error(`صفحة ${idx + 1}: ${em || 'تعذّر التحميل'}`);
             }
             await cache.put(url, res);
             savedUrls.push(url);
@@ -631,9 +662,18 @@
           }
         }
         await Promise.all(Array.from({ length: Math.min(CONCURRENCY, total) }, () => worker()));
-        state.offlineMeta[book.id] = { count: total, savedAt: Date.now(), urls: savedUrls };
+        if (!savedUrls.length) {
+          throw new Error('لم يُعثر على أي صفحة لهذا الكتاب (404)');
+        }
+        state.offlineMeta[book.id] = { count: savedUrls.length, savedAt: Date.now(), urls: savedUrls, missingPages };
         saveOfflineMeta();
-        showToast(`تم حفظ "${book.title}" بدون نت ✓`, 3500);
+        if (missingPages.length) {
+          missingPages.sort((a, b) => a - b);
+          const preview = missingPages.slice(0, 6).join('، ') + (missingPages.length > 6 ? '...' : '');
+          showToast(`تم حفظ ${savedUrls.length}/${total} صفحة (صفحات ناقصة: ${preview})`, 6000);
+        } else {
+          showToast(`تم حفظ "${book.title}" بدون نت ✓`, 3500);
+        }
       } catch (err) {
         const msg = (err && err.message) ? err.message : 'تحقق من الإنترنت';
         showToast('تعذّر الحفظ بدون نت — ' + msg, 5000);
