@@ -185,6 +185,7 @@
             <span class="text-sub">/</span>
             <span id="totalPagesLabel" class="text-sub px-0.5">0</span>
           </div>
+          <button id="readerOfflineBtn" type="button" title="حفظ الكتاب بدون نت" class="inline-flex items-center justify-center h-9 px-2.5 rounded-xl surface border border-slate-200 text-[11px] font-extrabold text-main cursor-pointer whitespace-nowrap">بدون نت</button>
           <button id="zoomOutBtn" type="button" title="تصغير" class="hidden sm:inline-flex items-center justify-center w-9 h-9 rounded-xl surface border border-slate-200 text-sm font-black text-main cursor-pointer">−</button>
           <button id="zoomInBtn" type="button" title="تكبير" class="hidden sm:inline-flex items-center justify-center w-9 h-9 rounded-xl surface border border-slate-200 text-sm font-black text-main cursor-pointer">+</button>
           <button id="readerThemeBtn" type="button" title="الوضع الليلي" class="inline-flex items-center justify-center w-9 h-9 rounded-xl surface border border-slate-200 text-xs font-black text-main cursor-pointer">◐</button>
@@ -359,6 +360,9 @@
     const BOOKS_KEY = 'fast_reader_books_v1';
     const PROGRESS_KEY = 'fast_reader_progress_v1';
     const THEME_KEY = 'fast_reader_theme_v1';
+    const OFFLINE_META_KEY = 'fast_reader_offline_v1';
+    const CLOUD_CACHE_KEY = 'fast_reader_cloud_cache_v1';
+    const OFFLINE_CACHE_NAME = 'tahadri-reader-offline-v1';
 
     function makeDemoSvg(pageNum, title, bodyLines, accent) {
       const linesSvg = bodyLines.map((ln, idx) =>
@@ -430,7 +434,9 @@
       zoomPx: 820,
       observer: null,
       pageObserver: null,
-      tempObjectUrls: []
+      tempObjectUrls: [],
+      offlineMeta: {},
+      offlineBusy: {}
     };
 
     function showToast(msg) {
@@ -458,8 +464,122 @@
         const rawP = localStorage.getItem(PROGRESS_KEY);
         state.progress = rawP ? JSON.parse(rawP) : {};
       } catch { state.progress = {}; }
+      try {
+        const rawOff = localStorage.getItem(OFFLINE_META_KEY);
+        state.offlineMeta = rawOff ? JSON.parse(rawOff) : {};
+        if (!state.offlineMeta || typeof state.offlineMeta !== 'object') state.offlineMeta = {};
+      } catch { state.offlineMeta = {}; }
+      try {
+        const rawCloud = localStorage.getItem(CLOUD_CACHE_KEY);
+        if (rawCloud) {
+          const parsedCloud = JSON.parse(rawCloud);
+          if (Array.isArray(parsedCloud)) applyCloudIndexPayload(parsedCloud);
+        }
+      } catch {}
       const savedTheme = (() => { try { return localStorage.getItem(THEME_KEY); } catch { return null; } })();
       applyTheme(savedTheme === 'dark' ? 'dark' : 'light');
+    }
+
+    function saveOfflineMeta() {
+      try { localStorage.setItem(OFFLINE_META_KEY, JSON.stringify(state.offlineMeta)); } catch {}
+    }
+
+    function isBookSavedOffline(bookId) {
+      const m = state.offlineMeta && state.offlineMeta[bookId];
+      return Boolean(m && Array.isArray(m.urls) && m.urls.length > 0);
+    }
+
+    function updateReaderOfflineBtn() {
+      const btn = document.getElementById('readerOfflineBtn');
+      if (!btn || !state.currentBook) return;
+      if (state.currentBook.isDemo || String(state.currentBook.id || '').startsWith('local-')) {
+        btn.classList.add('hidden');
+        return;
+      }
+      btn.classList.remove('hidden');
+      const busy = state.offlineBusy[state.currentBook.id];
+      if (busy) {
+        btn.textContent = `${busy.done}/${busy.total}`;
+        btn.className = 'inline-flex items-center justify-center h-9 px-2.5 rounded-xl bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-extrabold cursor-pointer whitespace-nowrap';
+      } else if (isBookSavedOffline(state.currentBook.id)) {
+        btn.textContent = 'محفوظ ✓';
+        btn.className = 'inline-flex items-center justify-center h-9 px-2.5 rounded-xl bg-emerald-100 text-emerald-900 border border-emerald-300 text-[11px] font-extrabold cursor-pointer whitespace-nowrap';
+      } else {
+        btn.textContent = 'بدون نت';
+        btn.className = 'inline-flex items-center justify-center h-9 px-2.5 rounded-xl surface border border-slate-200 text-[11px] font-extrabold text-main cursor-pointer whitespace-nowrap';
+      }
+    }
+
+    async function removeBookOffline(book) {
+      if (!book || !book.id) return;
+      const meta = state.offlineMeta[book.id];
+      if (meta && Array.isArray(meta.urls) && ('caches' in window)) {
+        try {
+          const cache = await caches.open(OFFLINE_CACHE_NAME);
+          await Promise.all(meta.urls.map(u => cache.delete(u)));
+        } catch {}
+      }
+      delete state.offlineMeta[book.id];
+      saveOfflineMeta();
+      renderLibrary();
+      updateReaderOfflineBtn();
+      showToast('تمت إزالة النسخة المحفوظة بدون نت');
+    }
+
+    async function saveBookOffline(book) {
+      if (!book || book.isDemo || String(book.id || '').startsWith('local-')) return;
+      if (!('caches' in window)) {
+        showToast('متصفحك لا يدعم الحفظ بدون نت (يتطلب https)');
+        return;
+      }
+      if (state.offlineBusy[book.id]) return;
+      if (isBookSavedOffline(book.id)) {
+        if (confirm(`إزالة نسخة "${book.title}" المحفوظة بدون نت؟`)) {
+          await removeBookOffline(book);
+        }
+        return;
+      }
+
+      const pages = getBookPages(book);
+      if (!pages.length) return;
+      const total = pages.length;
+      state.offlineBusy[book.id] = { done: 0, total };
+      renderLibrary();
+      updateReaderOfflineBtn();
+
+      try {
+        const cache = await caches.open(OFFLINE_CACHE_NAME);
+        let done = 0;
+        let nextIdx = 0;
+        const CONCURRENCY = 4;
+        async function worker() {
+          while (nextIdx < total) {
+            const idx = nextIdx++;
+            const url = pages[idx];
+            const res = await fetch(url, { mode: 'cors' });
+            if (!res.ok) throw new Error(`صفحة ${idx + 1} (${res.status})`);
+            await cache.put(url, res.clone());
+            done++;
+            if (state.offlineBusy[book.id]) state.offlineBusy[book.id].done = done;
+            if (done === total || done % 3 === 0) {
+              const btnEl = document.querySelector(`[data-offline-id="${book.id}"]`);
+              if (btnEl) btnEl.textContent = `${done}/${total}`;
+              if (state.currentBook && state.currentBook.id === book.id) updateReaderOfflineBtn();
+            }
+          }
+        }
+        await Promise.all(Array.from({ length: Math.min(CONCURRENCY, total) }, () => worker()));
+        state.offlineMeta[book.id] = { count: total, savedAt: Date.now(), urls: pages };
+        saveOfflineMeta();
+        showToast(`تم حفظ "${book.title}" بدون نت ✓`);
+      } catch (err) {
+        const msg = (err && err.message) ? err.message : 'تحقق من الإنترنت';
+        showToast('تعذّر الحفظ بدون نت: ' + msg);
+      } finally {
+        delete state.offlineBusy[book.id];
+        renderLibrary();
+        updateReaderOfflineBtn();
+      }
     }
 
     function saveBooks() {
@@ -514,18 +634,24 @@
               <span>${total} صفحة</span>
               ${book.sizeLabel ? `<span>•</span><span class="text-indigo-600">${book.sizeLabel}</span>` : ''}
               ${lastP > 1 ? `<span>•</span><span class="text-emerald-600">وصلت ص ${lastP}</span>` : ''}
+              ${isBookSavedOffline(book.id) ? `<span>•</span><span class="text-emerald-700 font-black">محفوظ بدون نت ✓</span>` : ''}
             </div>
           </div>
-          <div class="flex items-center gap-1.5 pt-1">
-            <button data-open class="flex-1 py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold cursor-pointer">
+          <div class="flex flex-wrap items-center gap-1.5 pt-1">
+            <button data-open class="flex-1 min-w-[100px] py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold cursor-pointer">
               ${lastP > 1 ? `أكمل من ص ${lastP}` : 'فتح الكتاب'}
             </button>
+            ${!book.isDemo ? `<button data-offline data-offline-id="${book.id}" class="px-2.5 py-2.5 rounded-xl ${isBookSavedOffline(book.id) ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200/80' : 'bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200/80'} text-xs font-extrabold cursor-pointer">${state.offlineBusy[book.id] ? `${state.offlineBusy[book.id].done}/${state.offlineBusy[book.id].total}` : (isBookSavedOffline(book.id) ? 'محفوظ ✓' : 'بدون نت')}</button>` : ''}
             ${!book.isDemo ? `<button data-edit class="px-2.5 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/80 text-xs font-extrabold cursor-pointer">تعديل</button>` : ''}
             ${!book.isDemo ? `<button data-del class="px-2.5 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/80 text-xs font-extrabold cursor-pointer">حذف</button>` : ''}
           </div>
         `;
         card.querySelector('h3').textContent = book.title;
         card.querySelector('[data-open]').addEventListener('click', () => openBook(book));
+        const offBtn = card.querySelector('[data-offline]');
+        if (offBtn) {
+          offBtn.addEventListener('click', () => saveBookOffline(book));
+        }
         const editBtn = card.querySelector('[data-edit]');
         if (editBtn) {
           editBtn.addEventListener('click', () => openEditBookModal(book));
@@ -555,8 +681,8 @@
     function loadSlotImage(slot) {
       const img = slot.querySelector('img');
       if (!img || img.dataset.loaded === '1') return;
-      img.src = img.dataset.src;
       img.dataset.loaded = '1';
+      const targetUrl = img.dataset.src;
       img.addEventListener('load', () => {
         slot.style.minHeight = '0px';
       }, { once: true });
@@ -564,6 +690,22 @@
         slot.style.minHeight = '140px';
         img.alt = `تعذّر تحميل صفحة ${slot.dataset.page}`;
       }, { once: true });
+
+      if (state.currentBook && isBookSavedOffline(state.currentBook.id) && ('caches' in window)) {
+        caches.open(OFFLINE_CACHE_NAME)
+          .then(cache => cache.match(targetUrl))
+          .then(res => {
+            if (!res) { img.src = targetUrl; return; }
+            return res.blob().then(blob => {
+              const objUrl = URL.createObjectURL(blob);
+              state.tempObjectUrls.push(objUrl);
+              img.src = objUrl;
+            });
+          })
+          .catch(() => { img.src = targetUrl; });
+      } else {
+        img.src = targetUrl;
+      }
     }
 
     function openBook(book) {
@@ -578,6 +720,7 @@
       document.getElementById('readerSubtitle').textContent = `${total} صفحة${book.sizeLabel ? ' • ' + book.sizeLabel : ''}`;
       document.getElementById('totalPagesLabel').textContent = total;
       document.getElementById('jumpPageInput').max = total;
+      updateReaderOfflineBtn();
 
       const wrap = document.getElementById('pagesContainer');
       wrap.style.maxWidth = state.zoomPx + 'px';
@@ -672,6 +815,9 @@
     });
     document.getElementById('readerThemeBtn').addEventListener('click', () => {
       applyTheme(document.documentElement.classList.contains('dark') ? 'light' : 'dark');
+    });
+    document.getElementById('readerOfflineBtn').addEventListener('click', () => {
+      if (state.currentBook) saveBookOffline(state.currentBook);
     });
     document.getElementById('searchInput').addEventListener('input', renderLibrary);
     document.getElementById('backToLibBtn').addEventListener('click', () => { if (!new URLSearchParams(window.location.search).get('book')) closeReader(); });
@@ -824,6 +970,7 @@
         if (!res.ok) return;
         const data = await res.json();
         if (Array.isArray(data)) {
+          try { localStorage.setItem(CLOUD_CACHE_KEY, JSON.stringify(data)); } catch {}
           applyCloudIndexPayload(data);
           renderLibrary();
           // Also handle direct ?book=<id> if it's a cloud book
@@ -1082,6 +1229,56 @@
         cacheControl: '0'
       });
       if (error) throw error;
+      try { localStorage.setItem(CLOUD_CACHE_KEY, JSON.stringify(payload)); } catch {}
+    }
+
+    function extractSupabaseFolderFromBaseUrl(baseUrl) {
+      if (!baseUrl) return null;
+      const prefix = `${SUPABASE_URL}/storage/v1/object/public/${SUPABASE_BUCKET}/`;
+      const raw = String(baseUrl).trim();
+      if (!raw.startsWith(prefix)) return null;
+      const rel = raw.slice(prefix.length).replace(/^\/+|\/+$/g, '');
+      // Safety guard: only delete inside webp/<book-folder>
+      if (!rel.startsWith('webp/') || rel.split('/').length < 2) return null;
+      return rel;
+    }
+
+    async function cleanupSupabaseBookFolder(baseUrl) {
+      if (!sbClient) return { deleted: 0, error: null };
+      const folder = extractSupabaseFolderFromBaseUrl(baseUrl);
+      if (!folder) return { deleted: 0, error: null };
+      try {
+        let offset = 0;
+        const limit = 1000;
+        const allPaths = [];
+        while (true) {
+          const { data, error: listErr } = await sbClient.storage
+            .from(SUPABASE_BUCKET)
+            .list(folder, { limit, offset, sortBy: { column: 'name', order: 'asc' } });
+          if (listErr) return { deleted: 0, error: listErr };
+          if (!data || !data.length) break;
+          data.forEach(item => {
+            if (item && item.name && item.name !== '.emptyFolderPlaceholder') {
+              allPaths.push(`${folder}/${item.name}`);
+            }
+          });
+          if (data.length < limit) break;
+          offset += limit;
+        }
+        if (!allPaths.length) return { deleted: 0, error: null };
+        let deleted = 0;
+        for (let i = 0; i < allPaths.length; i += 100) {
+          const chunk = allPaths.slice(i, i + 100);
+          const { error: remErr } = await sbClient.storage
+            .from(SUPABASE_BUCKET)
+            .remove(chunk);
+          if (remErr) return { deleted, error: remErr };
+          deleted += chunk.length;
+        }
+        return { deleted, error: null };
+      } catch (err) {
+        return { deleted: 0, error: err };
+      }
     }
 
     async function deleteAnyBookWithPin(book) {
@@ -1091,18 +1288,33 @@
       if (!confirm(`هل أنت متأكد من حذف "${book.title}"؟`)) return;
 
       try {
+        const oldBaseUrl = book.baseUrl || '';
+        let cleanupRes = { deleted: 0, error: null };
         if (book.isCloud) {
           state.cloudBooks = state.cloudBooks.filter(x => x.id !== book.id);
           await persistFullCloudIndex();
+          cleanupRes = await cleanupSupabaseBookFolder(oldBaseUrl);
         } else if (book.isBuiltin) {
+          const prevOv = state.builtinOverrides[book.id] || {};
+          const ovUrl = prevOv.baseUrl || '';
           state.builtinOverrides[book.id] = { id: OVERRIDE_PREFIX + book.id, hidden: true };
           await persistFullCloudIndex();
+          if (ovUrl) cleanupRes = await cleanupSupabaseBookFolder(ovUrl);
         } else {
           state.books = state.books.filter(x => x.id !== book.id);
           saveBooks();
         }
+        if (isBookSavedOffline(book.id)) {
+          await removeBookOffline(book);
+        }
         renderLibrary();
-        showToast('تم حذف الكتاب بنجاح ✓');
+        if (cleanupRes.deleted > 0) {
+          showToast(`تم حذف الكتاب وتنظيف ${cleanupRes.deleted} صورة من Supabase ✓`);
+        } else if (cleanupRes.error) {
+          showToast('تم حذف الكتاب من القائمة (أضف صلاحية DELETE لتنظيف الصور)');
+        } else {
+          showToast('تم حذف الكتاب بنجاح ✓');
+        }
       } catch (err) {
         showToast('تعذّر الحذف: ' + ((err && err.message) || 'تحقق من الإنترنت'));
       }
@@ -1244,9 +1456,22 @@
           saveBooks();
         }
 
+        let cleanupRes = { deleted: 0, error: null };
+        if (replacementFields && editingBook.baseUrl && editingBook.baseUrl !== replacementFields.baseUrl) {
+          cleanupRes = await cleanupSupabaseBookFolder(editingBook.baseUrl);
+        }
+        if (replacementFields && isBookSavedOffline(editingBook.id)) {
+          await removeBookOffline(editingBook);
+        }
         editModal.classList.add('hidden');
         renderLibrary();
-        showToast('تم حفظ تعديلات الكتاب بنجاح! ✓');
+        if (cleanupRes.deleted > 0) {
+          showToast(`تم التحديث وتنظيف ${cleanupRes.deleted} صورة قديمة من Supabase ✓`);
+        } else if (cleanupRes.error) {
+          showToast('تم حفظ التعديلات (أضف صلاحية DELETE لتنظيف الصور القديمة)');
+        } else {
+          showToast('تم حفظ تعديلات الكتاب بنجاح! ✓');
+        }
       } catch (err) {
         const msg = (err && err.message) || 'تحقق من الاتصال';
         editProgressText.textContent = `فشل التعديل: ${msg}`;
