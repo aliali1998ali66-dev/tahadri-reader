@@ -574,7 +574,7 @@
       applyTheme(document.documentElement.classList.contains('dark') ? 'light' : 'dark');
     });
     document.getElementById('searchInput').addEventListener('input', renderLibrary);
-    document.getElementById('backToLibBtn').addEventListener('click', closeReader);
+    document.getElementById('backToLibBtn').addEventListener('click', () => { if (!new URLSearchParams(window.location.search).get('book')) closeReader(); });
     document.getElementById('prevPageBtn').addEventListener('click', () => jumpToPage(state.currentPage - 1));
     document.getElementById('nextPageBtn').addEventListener('click', () => jumpToPage(state.currentPage + 1));
     document.getElementById('jumpPageInput').addEventListener('change', (e) => jumpToPage(e.target.value));
@@ -662,7 +662,24 @@
     });
 
     loadStorage();
-    renderLibrary();
+    (function () {
+      const bookId = new URLSearchParams(window.location.search).get('book');
+      if (bookId) {
+        const allBooks = [...BUILTIN_BOOKS, ...state.books, DEMO_BOOK];
+        const hit = allBooks.find(b => b.id === bookId);
+        if (hit) {
+          document.getElementById('libraryView').classList.add('hidden');
+          const backBtn = document.getElementById('backToLibBtn');
+          if (backBtn) {
+            backBtn.textContent = '→ تحضيري';
+            backBtn.onclick = () => { window.location.href = 'https://tahadri5.vercel.app/#booksSection'; };
+          }
+          openBook(hit);
+          return;
+        }
+      }
+      renderLibrary();
+    })();
   </script>
 </body>
 </html>
