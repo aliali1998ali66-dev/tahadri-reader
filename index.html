@@ -251,6 +251,10 @@
           <label class="block text-sub mb-1">الحجم التقريبي (اختياري)</label>
           <input id="bookSizeInput" type="text" placeholder="مثال: 11.4 MB (بدل 130 MB)" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-main" />
         </div>
+        <div>
+          <label class="block text-sub mb-1">رمز المالك</label>
+          <input id="addPinInput" type="password" inputmode="numeric" placeholder="أدخل رمز التعديل" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-main" />
+        </div>
       </div>
 
       <button id="saveBookBtn" type="button" class="w-full py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-black cursor-pointer">
@@ -286,6 +290,10 @@
             <span id="upFilesLabel">اضغط لاختيار جميع صور الصفحات</span>
             <input id="upFilesInput" type="file" accept="image/webp,image/jpeg,image/png" multiple class="hidden" />
           </label>
+          <div id="upSortInfo" class="hidden mt-2 rounded-xl bg-indigo-50/70 border border-indigo-200 px-3 py-2 flex items-center justify-between gap-2 text-[11px] font-bold text-indigo-900">
+            <span id="upSortText" class="truncate">تم الترتيب تلقائياً من 1</span>
+            <button id="reverseSortBtn" type="button" class="shrink-0 px-2 py-0.5 rounded-lg bg-white border border-indigo-200 text-indigo-700 font-extrabold cursor-pointer">عكس</button>
+          </div>
         </div>
         <div id="upProgressWrap" class="hidden space-y-1.5">
           <div class="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
@@ -297,6 +305,52 @@
 
       <button id="startUploadWebpBtn" type="button" class="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-black cursor-pointer">
         رفع وحفظ للجميع
+      </button>
+    </div>
+  </div>
+
+
+  <!-- ========== MODAL: EDIT BOOK (RENAME / REPLACE FILES) ========== -->
+  <div id="editBookModal" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="surface bg-white rounded-3xl border border-slate-200 w-full max-w-md p-5 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-base font-black text-main">تعديل الكتاب</h2>
+          <p class="text-[11px] font-bold text-sub">تغيير الاسم أو استبدال الصفحات — يتطلب رمز المالك</p>
+        </div>
+        <button id="closeEditBookModalBtn" type="button" class="text-sub font-black text-lg cursor-pointer px-1">✕</button>
+      </div>
+
+      <div class="space-y-3 text-xs font-bold">
+        <div>
+          <label class="block text-sub mb-1">اسم الكتاب أو الملزمة</label>
+          <input id="editBookTitleInput" type="text" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-main" />
+        </div>
+        <div>
+          <label class="block text-sub mb-1">رمز المالك</label>
+          <input id="editBookPinInput" type="password" inputmode="numeric" placeholder="أدخل رمز التعديل" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-main" />
+        </div>
+        <div>
+          <label class="block text-sub mb-1">استبدال صور الكتاب (اختياري — اتركه فارغاً لتغيير الاسم فقط)</label>
+          <label class="block w-full px-3 py-3 rounded-xl border-2 border-dashed border-indigo-400 bg-indigo-50/50 text-indigo-900 text-center cursor-pointer hover:bg-indigo-50">
+            <span id="editBookFilesLabel">اضغط لاختيار صور جديدة (مرتبة تلقائياً من 1)</span>
+            <input id="editBookFilesInput" type="file" accept="image/webp,image/jpeg,image/png" multiple class="hidden" />
+          </label>
+          <div id="editSortInfo" class="hidden mt-2 rounded-xl bg-indigo-50/70 border border-indigo-200 px-3 py-2 flex items-center justify-between gap-2 text-[11px] font-bold text-indigo-900">
+            <span id="editSortText" class="truncate">تم الترتيب تلقائياً</span>
+            <button id="editReverseSortBtn" type="button" class="shrink-0 px-2 py-0.5 rounded-lg bg-white border border-indigo-200 text-indigo-700 font-extrabold cursor-pointer">عكس</button>
+          </div>
+        </div>
+        <div id="editProgressWrap" class="hidden space-y-1.5">
+          <div class="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
+            <div id="editProgressBar" class="h-full bg-indigo-600 transition-all duration-150" style="width:0%"></div>
+          </div>
+          <div id="editProgressText" class="text-[11px] font-extrabold text-indigo-700 text-center">جاري التجهيز...</div>
+        </div>
+      </div>
+
+      <button id="saveEditBookBtn" type="button" class="w-full py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-black cursor-pointer">
+        حفظ التعديلات
       </button>
     </div>
   </div>
@@ -435,7 +489,7 @@
 
     function renderLibrary() {
       const q = (document.getElementById('searchInput').value || '').trim().toLowerCase();
-      const all = [...BUILTIN_BOOKS, ...(state.cloudBooks || []), ...state.books, DEMO_BOOK];
+      const all = getAllVisibleBooks();
       const filtered = q ? all.filter(b => (b.title || '').toLowerCase().includes(q)) : all;
       const container = document.getElementById('booksList');
       container.innerHTML = '';
@@ -462,24 +516,23 @@
               ${lastP > 1 ? `<span>•</span><span class="text-emerald-600">وصلت ص ${lastP}</span>` : ''}
             </div>
           </div>
-          <div class="flex items-center gap-2 pt-1">
+          <div class="flex items-center gap-1.5 pt-1">
             <button data-open class="flex-1 py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold cursor-pointer">
               ${lastP > 1 ? `أكمل من ص ${lastP}` : 'فتح الكتاب'}
             </button>
-            ${(!book.isDemo && !book.isBuiltin) ? `<button data-del class="px-3 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-extrabold cursor-pointer">حذف</button>` : ''}
+            ${!book.isDemo ? `<button data-edit class="px-2.5 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/80 text-xs font-extrabold cursor-pointer">تعديل</button>` : ''}
+            ${!book.isDemo ? `<button data-del class="px-2.5 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/80 text-xs font-extrabold cursor-pointer">حذف</button>` : ''}
           </div>
         `;
         card.querySelector('h3').textContent = book.title;
         card.querySelector('[data-open]').addEventListener('click', () => openBook(book));
+        const editBtn = card.querySelector('[data-edit]');
+        if (editBtn) {
+          editBtn.addEventListener('click', () => openEditBookModal(book));
+        }
         const delBtn = card.querySelector('[data-del]');
         if (delBtn) {
-          delBtn.addEventListener('click', () => {
-            if (book.isCloud) { deleteCloudBook(book); return; }
-            state.books = state.books.filter(x => x.id !== book.id);
-            saveBooks();
-            renderLibrary();
-            showToast('تم حذف الكتاب من القائمة');
-          });
+          delBtn.addEventListener('click', () => deleteAnyBookWithPin(book));
         }
         container.appendChild(card);
       });
@@ -642,9 +695,30 @@
       document.getElementById('scrollProgress').style.width = pct + '%';
     }, { passive: true });
 
+
+    // === ترتيب الصفحات تلقائياً من 1 إلى آخر صفحة (يدعم الأرقام العربية والإنكليزية) ===
+    function normalizeDigits(str) {
+      return String(str || '')
+        .replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))
+        .replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
+    }
+    function extractPageNumber(filename) {
+      const clean = normalizeDigits(filename).replace(/\.[^.]+$/, '');
+      const matches = clean.match(/\d+/g);
+      return matches ? parseInt(matches[matches.length - 1], 10) : null;
+    }
+    function sortPagesNumerically(files) {
+      return Array.from(files || []).sort((a, b) => {
+        const na = extractPageNumber(a.name);
+        const nb = extractPageNumber(b.name);
+        if (na !== null && nb !== null && na !== nb) return na - nb;
+        return normalizeDigits(a.name).localeCompare(normalizeDigits(b.name), undefined, { numeric: true, sensitivity: 'base' });
+      });
+    }
+
     // Local image picker for instant zero-upload testing
     document.getElementById('localImagesInput').addEventListener('change', (e) => {
-      const files = Array.from(e.target.files || []).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+      const files = sortPagesNumerically(e.target.files);
       if (!files.length) return;
       state.tempObjectUrls.forEach(u => { try { URL.revokeObjectURL(u); } catch {} });
       state.tempObjectUrls = files.map(f => URL.createObjectURL(f));
@@ -664,6 +738,8 @@
     document.getElementById('openAddModalBtn').addEventListener('click', () => addModal.classList.remove('hidden'));
     document.getElementById('closeAddModalBtn').addEventListener('click', () => addModal.classList.add('hidden'));
     document.getElementById('saveBookBtn').addEventListener('click', async () => {
+      const pin = (document.getElementById('addPinInput').value || '').trim();
+      if (pin !== OWNER_PIN) { showToast('رمز المالك غير صحيح'); return; }
       const title = document.getElementById('bookTitleInput').value.trim();
       const rawUrl = document.getElementById('bookBaseUrlInput').value.trim();
       if (!rawUrl) { showToast('أدخل رابط المجلد أو book.json'); return; }
@@ -712,7 +788,7 @@
     (function () {
       const bookId = new URLSearchParams(window.location.search).get('book');
       if (bookId) {
-        const allBooks = [...BUILTIN_BOOKS, ...state.books, DEMO_BOOK];
+        const allBooks = getAllVisibleBooks();
         const hit = allBooks.find(b => b.id === bookId);
         if (hit) {
           document.getElementById('libraryView').classList.add('hidden');
@@ -748,7 +824,7 @@
         if (!res.ok) return;
         const data = await res.json();
         if (Array.isArray(data)) {
-          state.cloudBooks = data.map(b => ({ ...b, isCloud: true }));
+          applyCloudIndexPayload(data);
           renderLibrary();
           // Also handle direct ?book=<id> if it's a cloud book
           const bookId = new URLSearchParams(window.location.search).get('book');
@@ -769,14 +845,8 @@
     }
 
     async function saveCloudIndex(list) {
-      const clean = list.map(({ isCloud, _resolvedPages, ...rest }) => rest);
-      const blob = new Blob([JSON.stringify(clean, null, 2)], { type: 'application/json' });
-      const { error } = await sbClient.storage.from(SUPABASE_BUCKET).upload(WEBP_INDEX_PATH, blob, {
-        upsert: true,
-        contentType: 'application/json',
-        cacheControl: '0'
-      });
-      if (error) throw error;
+      if (Array.isArray(list)) state.cloudBooks = list;
+      await persistFullCloudIndex();
     }
 
     async function deleteCloudBook(book) {
@@ -800,16 +870,51 @@
     const upProgressText = document.getElementById('upProgressText');
     let selectedUploadFiles = [];
 
+    let isUploadingBook = false;
+    let cancelUploadRequested = false;
     document.getElementById('openUploadWebpBtn').addEventListener('click', () => {
       upModal.classList.remove('hidden');
-      upProgressWrap.classList.add('hidden');
+      if (!isUploadingBook) {
+        const b = document.getElementById('startUploadWebpBtn');
+        b.disabled = false;
+        b.classList.remove('opacity-60');
+        b.textContent = 'رفع وحفظ للجميع';
+        upProgressWrap.classList.add('hidden');
+      } else {
+        upProgressWrap.classList.remove('hidden');
+      }
     });
-    document.getElementById('closeUploadWebpBtn').addEventListener('click', () => upModal.classList.add('hidden'));
+    document.getElementById('closeUploadWebpBtn').addEventListener('click', () => {
+      if (isUploadingBook && !confirm('جاري رفع الصفحات حالياً. هل تريد إغلاق النافذة وإلغاء الرفع؟')) return;
+      if (isUploadingBook) cancelUploadRequested = true;
+      upModal.classList.add('hidden');
+    });
+
+    function updateSortPreview() {
+      const info = document.getElementById('upSortInfo');
+      const txt = document.getElementById('upSortText');
+      if (!selectedUploadFiles.length) {
+        info.classList.add('hidden');
+        return;
+      }
+      const first = selectedUploadFiles[0].name;
+      const last = selectedUploadFiles[selectedUploadFiles.length - 1].name;
+      txt.textContent = `مرتّبة تلقائياً: ${first} ← ... ← ${last}`;
+      info.classList.remove('hidden');
+    }
+
+    document.getElementById('reverseSortBtn').addEventListener('click', () => {
+      if (!selectedUploadFiles.length) return;
+      selectedUploadFiles.reverse();
+      updateSortPreview();
+      showToast('تم عكس ترتيب الصفحات');
+    });
 
     upFilesInput.addEventListener('change', (e) => {
-      selectedUploadFiles = Array.from(e.target.files || []).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+      selectedUploadFiles = sortPagesNumerically(e.target.files);
       if (!selectedUploadFiles.length) {
         upFilesLabel.textContent = 'اضغط لاختيار جميع صور الصفحات';
+        updateSortPreview();
         return;
       }
       const totalBytes = selectedUploadFiles.reduce((s, f) => s + f.size, 0);
@@ -817,9 +922,30 @@
         ? (totalBytes / (1024 * 1024)).toFixed(1) + ' MB'
         : Math.round(totalBytes / 1024) + ' KB';
       upFilesLabel.textContent = `تم اختيار ${selectedUploadFiles.length} صورة (${sz})`;
+      updateSortPreview();
     });
 
+    async function uploadOnePageWithRetry(storagePath, file, retries = 2) {
+      let lastErr = null;
+      for (let attempt = 0; attempt <= retries; attempt++) {
+        try {
+          const { error } = await sbClient.storage.from(SUPABASE_BUCKET).upload(storagePath, file, {
+            upsert: true,
+            contentType: file.type || 'image/webp',
+            cacheControl: '31536000'
+          });
+          if (!error) return;
+          lastErr = error;
+        } catch (err) {
+          lastErr = err;
+        }
+        await new Promise(r => setTimeout(r, 400 * (attempt + 1)));
+      }
+      throw lastErr || new Error('Upload failed');
+    }
+
     document.getElementById('startUploadWebpBtn').addEventListener('click', async () => {
+      if (isUploadingBook) return;
       if (!sbClient) { showToast('مكتبة Supabase غير متوفرة'); return; }
       const title = document.getElementById('upTitleInput').value.trim();
       const pin = document.getElementById('upPinInput').value.trim();
@@ -828,34 +954,45 @@
       if (!selectedUploadFiles.length) { showToast('اختار صور الصفحات أولاً'); return; }
 
       const btn = document.getElementById('startUploadWebpBtn');
+      isUploadingBook = true;
+      cancelUploadRequested = false;
       btn.disabled = true;
       btn.classList.add('opacity-60');
+      btn.textContent = 'جاري الرفع... انتظر';
       upProgressWrap.classList.remove('hidden');
 
       const bookId = 'webp-' + Date.now();
       const folder = `webp/${bookId}`;
-      const total = selectedUploadFiles.length;
+      const filesSnap = selectedUploadFiles.slice();
+      const total = filesSnap.length;
+      const firstExt = (filesSnap[0].name.split('.').pop() || 'webp').toLowerCase();
       let totalBytes = 0;
+      let doneCount = 0;
+      const CONCURRENCY = 3;
 
       try {
-        for (let i = 0; i < total; i++) {
-          const file = selectedUploadFiles[i];
-          totalBytes += file.size;
-          const ext = (file.name.split('.').pop() || 'webp').toLowerCase();
-          const num = String(i + 1).padStart(3, '0');
-          const storagePath = `${folder}/page_${num}.${ext}`;
-          upProgressText.textContent = `جاري رفع صفحة ${i + 1} من ${total}...`;
-          upProgressBar.style.width = `${Math.round(((i) / total) * 100)}%`;
-
-          const { error } = await sbClient.storage.from(SUPABASE_BUCKET).upload(storagePath, file, {
-            upsert: true,
-            contentType: file.type || 'image/webp',
-            cacheControl: '31536000'
-          });
-          if (error) throw error;
+        let nextIndex = 0;
+        async function worker() {
+          while (nextIndex < total && !cancelUploadRequested) {
+            const idx = nextIndex++;
+            const file = filesSnap[idx];
+            totalBytes += file.size;
+            const ext = (file.name.split('.').pop() || 'webp').toLowerCase();
+            const num = String(idx + 1).padStart(3, '0');
+            const storagePath = `${folder}/page_${num}.${ext}`;
+            await uploadOnePageWithRetry(storagePath, file, 2);
+            doneCount++;
+            upProgressText.textContent = `تم رفع ${doneCount} من ${total} صفحة...`;
+            upProgressBar.style.width = `${Math.round((doneCount / total) * 100)}%`;
+          }
+        }
+        await Promise.all(Array.from({ length: Math.min(CONCURRENCY, total) }, () => worker()));
+        if (cancelUploadRequested) {
+          upProgressText.textContent = 'تم إلغاء الرفع.';
+          showToast('تم إلغاء الرفع');
+          return;
         }
 
-        const firstExt = (selectedUploadFiles[0].name.split('.').pop() || 'webp').toLowerCase();
         const sizeLabel = totalBytes >= 1024 * 1024
           ? `${(totalBytes / (1024 * 1024)).toFixed(1)} MB (${total} صفحة)`
           : `${Math.round(totalBytes / 1024)} KB (${total} صفحة)`;
@@ -879,16 +1016,246 @@
         selectedUploadFiles = [];
         upFilesInput.value = '';
         upFilesLabel.textContent = 'اضغط لاختيار جميع صور الصفحات';
+        updateSortPreview();
         document.getElementById('upTitleInput').value = '';
         upModal.classList.add('hidden');
         renderLibrary();
         showToast('تم رفع الكتاب بنجاح وهو متاح الآن لكل الطلاب! ✓');
       } catch (err) {
-        upProgressText.textContent = 'فشل الرفع — تأكد من الاتصال وحاول مجدداً.';
-        showToast('حدث خطأ أثناء الرفع إلى Supabase');
+        const msg = (err && err.message) ? err.message : 'تحقق من الإنترنت';
+        upProgressText.textContent = `توقف الرفع عند صفحة ${doneCount + 1}: ${msg}`;
+        showToast('فشل الرفع: ' + msg);
       } finally {
+        isUploadingBook = false;
+        cancelUploadRequested = false;
         btn.disabled = false;
         btn.classList.remove('opacity-60');
+        btn.textContent = 'رفع وحفظ للجميع';
+      }
+    });
+
+
+    // === إدارة الكتب (تعديل الاسم / استبدال الملفات / حذف) محمية برمز المالك على جميع الكتب ===
+    const OVERRIDE_PREFIX = '__builtin_override__';
+    state.builtinOverrides = {};
+
+    function applyCloudIndexPayload(rawArray) {
+      const books = [];
+      const overrides = {};
+      (Array.isArray(rawArray) ? rawArray : []).forEach(item => {
+        if (!item || !item.id) return;
+        if (String(item.id).startsWith(OVERRIDE_PREFIX)) {
+          const targetId = String(item.id).slice(OVERRIDE_PREFIX.length);
+          overrides[targetId] = item;
+        } else {
+          books.push({ ...item, isCloud: true });
+        }
+      });
+      state.cloudBooks = books;
+      state.builtinOverrides = overrides;
+    }
+
+    function getAllVisibleBooks() {
+      const builtins = BUILTIN_BOOKS
+        .map(b => {
+          const ov = (state.builtinOverrides || {})[b.id];
+          if (ov && ov.hidden) return null;
+          if (!ov) return b;
+          const { id, hidden, ...rest } = ov;
+          return { ...b, ...rest, id: b.id, isBuiltin: true };
+        })
+        .filter(Boolean);
+      return [...builtins, ...(state.cloudBooks || []), ...(state.books || []), DEMO_BOOK];
+    }
+
+    async function persistFullCloudIndex() {
+      const cleanBooks = (state.cloudBooks || []).map(({ isCloud, _resolvedPages, ...rest }) => rest);
+      const overrideEntries = Object.entries(state.builtinOverrides || {}).map(([targetId, ov]) => ({
+        ...ov,
+        id: OVERRIDE_PREFIX + targetId
+      }));
+      const payload = [...cleanBooks, ...overrideEntries];
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const { error } = await sbClient.storage.from(SUPABASE_BUCKET).upload(WEBP_INDEX_PATH, blob, {
+        upsert: true,
+        contentType: 'application/json',
+        cacheControl: '0'
+      });
+      if (error) throw error;
+    }
+
+    async function deleteAnyBookWithPin(book) {
+      const pin = prompt('أدخل رمز المالك لحذف هذا الكتاب:');
+      if (pin === null) return;
+      if (pin.trim() !== OWNER_PIN) { showToast('رمز المالك غير صحيح'); return; }
+      if (!confirm(`هل أنت متأكد من حذف "${book.title}"؟`)) return;
+
+      try {
+        if (book.isCloud) {
+          state.cloudBooks = state.cloudBooks.filter(x => x.id !== book.id);
+          await persistFullCloudIndex();
+        } else if (book.isBuiltin) {
+          state.builtinOverrides[book.id] = { id: OVERRIDE_PREFIX + book.id, hidden: true };
+          await persistFullCloudIndex();
+        } else {
+          state.books = state.books.filter(x => x.id !== book.id);
+          saveBooks();
+        }
+        renderLibrary();
+        showToast('تم حذف الكتاب بنجاح ✓');
+      } catch (err) {
+        showToast('تعذّر الحذف: ' + ((err && err.message) || 'تحقق من الإنترنت'));
+      }
+    }
+
+    let editingBook = null;
+    let editSelectedFiles = [];
+    let isEditingUploading = false;
+    const editModal = document.getElementById('editBookModal');
+    const editTitleInput = document.getElementById('editBookTitleInput');
+    const editPinInput = document.getElementById('editBookPinInput');
+    const editFilesInput = document.getElementById('editBookFilesInput');
+    const editFilesLabel = document.getElementById('editBookFilesLabel');
+    const editSortInfo = document.getElementById('editSortInfo');
+    const editSortText = document.getElementById('editSortText');
+    const editProgressWrap = document.getElementById('editProgressWrap');
+    const editProgressBar = document.getElementById('editProgressBar');
+    const editProgressText = document.getElementById('editProgressText');
+
+    function updateEditSortPreview() {
+      if (!editSelectedFiles.length) {
+        editSortInfo.classList.add('hidden');
+        return;
+      }
+      const first = editSelectedFiles[0].name;
+      const last = editSelectedFiles[editSelectedFiles.length - 1].name;
+      editSortText.textContent = `مرتّبة تلقائياً: ${first} ← ... ← ${last}`;
+      editSortInfo.classList.remove('hidden');
+    }
+
+    function openEditBookModal(book) {
+      editingBook = book;
+      editSelectedFiles = [];
+      editFilesInput.value = '';
+      editFilesLabel.textContent = 'اضغط لاختيار صور جديدة (مرتبة تلقائياً من 1)';
+      editTitleInput.value = book.title || '';
+      editPinInput.value = '';
+      editProgressWrap.classList.add('hidden');
+      updateEditSortPreview();
+      editModal.classList.remove('hidden');
+    }
+
+    document.getElementById('closeEditBookModalBtn').addEventListener('click', () => {
+      if (isEditingUploading) { showToast('انتظر حتى ينتهي استبدال الصفحات'); return; }
+      editModal.classList.add('hidden');
+    });
+
+    document.getElementById('editReverseSortBtn').addEventListener('click', () => {
+      if (!editSelectedFiles.length) return;
+      editSelectedFiles.reverse();
+      updateEditSortPreview();
+      showToast('تم عكس ترتيب الصفحات');
+    });
+
+    editFilesInput.addEventListener('change', (e) => {
+      editSelectedFiles = sortPagesNumerically(e.target.files);
+      if (!editSelectedFiles.length) {
+        editFilesLabel.textContent = 'اضغط لاختيار صور جديدة (مرتبة تلقائياً من 1)';
+        updateEditSortPreview();
+        return;
+      }
+      const bytes = editSelectedFiles.reduce((s, f) => s + f.size, 0);
+      const sz = bytes >= 1024 * 1024 ? (bytes / (1024 * 1024)).toFixed(1) + ' MB' : Math.round(bytes / 1024) + ' KB';
+      editFilesLabel.textContent = `تم اختيار ${editSelectedFiles.length} صورة (${sz})`;
+      updateEditSortPreview();
+    });
+
+    document.getElementById('saveEditBookBtn').addEventListener('click', async () => {
+      if (!editingBook || isEditingUploading) return;
+      const pin = editPinInput.value.trim();
+      if (pin !== OWNER_PIN) { showToast('رمز المالك غير صحيح'); return; }
+      const newTitle = editTitleInput.value.trim();
+      if (!newTitle) { showToast('اكتب اسم الكتاب'); return; }
+
+      const btn = document.getElementById('saveEditBookBtn');
+      isEditingUploading = true;
+      btn.disabled = true;
+      btn.classList.add('opacity-60');
+      btn.textContent = 'جاري الحفظ...';
+
+      try {
+        let replacementFields = null;
+        if (editSelectedFiles.length > 0) {
+          if (!sbClient) throw new Error('Supabase غير متوفر');
+          editProgressWrap.classList.remove('hidden');
+          const folderId = 'webp-' + Date.now();
+          const folder = `webp/${folderId}`;
+          const total = editSelectedFiles.length;
+          const firstExt = (editSelectedFiles[0].name.split('.').pop() || 'webp').toLowerCase();
+          let totalBytes = 0;
+          let doneCount = 0;
+          let nextIdx = 0;
+          async function worker() {
+            while (nextIdx < total) {
+              const i = nextIdx++;
+              const file = editSelectedFiles[i];
+              totalBytes += file.size;
+              const ext = (file.name.split('.').pop() || 'webp').toLowerCase();
+              const num = String(i + 1).padStart(3, '0');
+              await uploadOnePageWithRetry(`${folder}/page_${num}.${ext}`, file, 2);
+              doneCount++;
+              editProgressText.textContent = `تم رفع ${doneCount} من ${total} صفحة...`;
+              editProgressBar.style.width = `${Math.round((doneCount / total) * 100)}%`;
+            }
+          }
+          await Promise.all(Array.from({ length: Math.min(3, total) }, () => worker()));
+          const sizeLabel = totalBytes >= 1024 * 1024
+            ? `${(totalBytes / (1024 * 1024)).toFixed(1)} MB (${total} صفحة)`
+            : `${Math.round(totalBytes / 1024)} KB (${total} صفحة)`;
+          replacementFields = {
+            baseUrl: `${SUPABASE_URL}/storage/v1/object/public/${SUPABASE_BUCKET}/${folder}`,
+            count: total,
+            prefix: 'page_',
+            pad: 3,
+            ext: firstExt,
+            sizeLabel
+          };
+        }
+
+        if (editingBook.isCloud) {
+          state.cloudBooks = state.cloudBooks.map(b => b.id === editingBook.id
+            ? { ...b, title: newTitle, ...(replacementFields || {}) }
+            : b);
+          await persistFullCloudIndex();
+        } else if (editingBook.isBuiltin) {
+          const prevOv = state.builtinOverrides[editingBook.id] || {};
+          state.builtinOverrides[editingBook.id] = {
+            ...prevOv,
+            id: OVERRIDE_PREFIX + editingBook.id,
+            title: newTitle,
+            hidden: false,
+            ...(replacementFields || {})
+          };
+          await persistFullCloudIndex();
+        } else {
+          state.books = state.books.map(b => b.id === editingBook.id
+            ? { ...b, title: newTitle, ...(replacementFields || {}) }
+            : b);
+          saveBooks();
+        }
+
+        editModal.classList.add('hidden');
+        renderLibrary();
+        showToast('تم حفظ تعديلات الكتاب بنجاح! ✓');
+      } catch (err) {
+        const msg = (err && err.message) || 'تحقق من الاتصال';
+        editProgressText.textContent = `فشل التعديل: ${msg}`;
+        showToast('فشل التعديل: ' + msg);
+      } finally {
+        isEditingUploading = false;
+        btn.disabled = false;
+        btn.classList.remove('opacity-60');
+        btn.textContent = 'حفظ التعديلات';
       }
     });
 
