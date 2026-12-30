@@ -130,6 +130,9 @@
           <a href="https://tahadri5.vercel.app/#booksSection" class="h-9 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold inline-flex items-center justify-center whitespace-nowrap">
             → تحضيري
           </a>
+          <button id="ownerUnlockBtn" type="button" title="وضع المالك" class="h-9 px-2.5 rounded-xl surface border border-slate-200 text-xs font-extrabold text-main cursor-pointer whitespace-nowrap">
+            🔒
+          </button>
           <button id="themeBtn" type="button" class="h-9 px-3 rounded-xl surface border border-slate-200 text-xs font-extrabold text-main cursor-pointer whitespace-nowrap">
             الوضع الليلي
           </button>
@@ -147,6 +150,9 @@
           </p>
         </div>
         <div class="flex flex-wrap gap-2 shrink-0">
+          <button id="openConvertUploadBtn" type="button" class="hidden px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-extrabold cursor-pointer shadow-sm shadow-violet-600/20">
+            + رفع كتاب جديد
+          </button>
           <button id="openUploadWebpBtn" type="button" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold cursor-pointer">
             + رفع صور كتاب للجميع
           </button>
@@ -361,12 +367,77 @@
     </div>
   </div>
 
+
+  <!-- ========== MODAL: CONVERT & UPLOAD ANY BOOK TO WEBP (READER_BOOKS) ========== -->
+  <div id="convertUploadModal" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="surface bg-white rounded-3xl border border-slate-200 w-full max-w-md p-5 space-y-4 shadow-2xl max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <h2 class="text-base font-black text-main">رفع وتحويل كتاب جديد</h2>
+          <p class="text-[11px] font-bold text-sub">تحويل تلقائي إلى WebP ورفع مباشر إلى Supabase بدون ZIP أو تنزيل</p>
+        </div>
+        <button id="closeConvertUploadBtn" type="button" class="text-sub font-black text-lg cursor-pointer px-1">✕</button>
+      </div>
+
+      <div class="space-y-3 text-xs font-bold">
+        <div>
+          <label for="cvTitleInput" class="block text-sub mb-1">اسم الكتاب</label>
+          <input id="cvTitleInput" type="text" placeholder="مثال: كتاب الحاسوب - خامس أدبي" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-main" />
+        </div>
+
+        <div>
+          <label class="block text-sub mb-1">ملف الكتاب (PDF، صور، Word، PowerPoint، Excel، EPUB، RTF، TXT...)</label>
+          <label class="block w-full px-3 py-4 rounded-xl border-2 border-dashed border-violet-400 bg-violet-50/50 text-violet-950 text-center cursor-pointer hover:bg-violet-50 transition-colors">
+            <div id="cvFileLabel" class="font-extrabold">اضغط لاختيار ملف الكتاب أو الصور</div>
+            <div id="cvFileSub" class="text-[10px] font-bold text-violet-700/90 mt-1">PDF و الصور تتحول محلياً فوراً • باقي الصيغ تتحول تلقائياً عبر Supabase</div>
+            <input id="cvFileInput" type="file" accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.epub,.rtf,.txt,.odt,.odp,.ods,image/*" multiple class="hidden" />
+          </label>
+        </div>
+
+        <div>
+          <label for="cvQualitySelect" class="block text-sub mb-1">جودة WebP</label>
+          <select id="cvQualitySelect" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-main">
+            <option value="light">سريع وخفيف (حجم أصغر للإنترنت الضعيف)</option>
+            <option value="balanced" selected>متوازن (الافتراضي — الأفضل للقراءة)</option>
+            <option value="high">دقة عالية (للملازم والرسوم الدقيقة)</option>
+          </select>
+        </div>
+
+        <div id="cvPinWrap">
+          <label for="cvPinInput" class="block text-sub mb-1">رمز المالك</label>
+          <input id="cvPinInput" type="password" inputmode="numeric" placeholder="أدخل رمز المالك للرفع" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-main" />
+        </div>
+
+        <div id="cvProgressWrap" class="hidden rounded-2xl surface-soft bg-slate-50 border border-slate-200 p-3 space-y-2">
+          <div class="flex items-center justify-between gap-2 text-[11px] font-extrabold">
+            <span id="cvProgressText" class="text-violet-700">جاري التجهيز...</span>
+            <span id="cvProgressPct" class="text-main">0%</span>
+          </div>
+          <div class="w-full h-2.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+            <div id="cvProgressBar" class="h-full bg-violet-600 transition-all duration-150" style="width:0%"></div>
+          </div>
+          <div id="cvProgressMeta" class="text-[10px] font-bold text-sub">لا تغلق الصفحة حتى يكتمل الرفع</div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button id="startConvertUploadBtn" type="button" class="flex-1 py-3 rounded-2xl bg-violet-600 hover:bg-violet-700 text-white text-sm font-black cursor-pointer">
+          تحويل ورفع الكتاب
+        </button>
+        <button id="cancelConvertUploadBtn" type="button" class="hidden px-4 py-3 rounded-2xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-black cursor-pointer">
+          إلغاء
+        </button>
+      </div>
+    </div>
+  </div>
+
   <script>
     const BOOKS_KEY = 'fast_reader_books_v1';
     const PROGRESS_KEY = 'fast_reader_progress_v1';
     const THEME_KEY = 'fast_reader_theme_v1';
     const OFFLINE_META_KEY = 'fast_reader_offline_v1';
     const CLOUD_CACHE_KEY = 'fast_reader_cloud_cache_v1';
+    const READER_DB_CACHE_KEY = 'fast_reader_db_cache_v1';
     const OFFLINE_CACHE_NAME = 'tahadri-reader-offline-v1';
 
     function makeDemoSvg(pageNum, title, bodyLines, accent) {
@@ -441,7 +512,10 @@
       pageObserver: null,
       tempObjectUrls: [],
       offlineMeta: {},
-      offlineBusy: {}
+      offlineBusy: {},
+      readerDbBooks: [],
+      ownerUnlocked: false,
+      ownerPinVerified: false
     };
 
     function showToast(msg, ms = 3200) {
@@ -481,6 +555,12 @@
           if (Array.isArray(parsedCloud)) applyCloudIndexPayload(parsedCloud);
         }
       } catch {}
+      try {
+        if (new URLSearchParams(window.location.search).get('owner') === 'unlock') {
+          state.ownerUnlocked = true;
+        }
+      } catch {}
+      syncOwnerUi();
       const savedTheme = (() => { try { return localStorage.getItem(THEME_KEY); } catch { return null; } })();
       applyTheme(savedTheme === 'dark' ? 'dark' : 'light');
     }
@@ -531,12 +611,24 @@
       showToast('تمت إزالة النسخة المحفوظة بدون نت');
     }
 
-    function extractSupabaseObjectPath(url) {
-      if (!url || typeof SUPABASE_URL === 'undefined' || typeof SUPABASE_BUCKET === 'undefined') return null;
-      const prefix = `${SUPABASE_URL}/storage/v1/object/public/${SUPABASE_BUCKET}/`;
+    function extractSupabaseObjectInfo(url) {
+      if (!url || typeof SUPABASE_URL === 'undefined') return null;
       const raw = String(url).trim();
-      if (!raw.startsWith(prefix)) return null;
-      return decodeURIComponent(raw.slice(prefix.length).split('?')[0]);
+      const buckets = [];
+      if (typeof READER_BOOKS_BUCKET !== 'undefined') buckets.push(READER_BOOKS_BUCKET);
+      if (typeof SUPABASE_BUCKET !== 'undefined') buckets.push(SUPABASE_BUCKET);
+      for (const bucket of buckets) {
+        const prefix = `${SUPABASE_URL}/storage/v1/object/public/${bucket}/`;
+        if (raw.startsWith(prefix)) {
+          return { bucket, path: decodeURIComponent(raw.slice(prefix.length).split('?')[0]) };
+        }
+      }
+      return null;
+    }
+
+    function extractSupabaseObjectPath(url) {
+      const info = extractSupabaseObjectInfo(url);
+      return info ? info.path : null;
     }
 
     function getAdaptiveConcurrency() {
@@ -559,7 +651,7 @@
 
     async function fetchPageWithRetry(url, retries = 2) {
       let lastErr = null;
-      const sbPath = extractSupabaseObjectPath(url);
+      const sbInfo = extractSupabaseObjectInfo(url);
       for (let attempt = 0; attempt <= retries; attempt++) {
         try {
           const res = await fetch(url);
@@ -569,9 +661,9 @@
           lastErr = err;
         }
         // Fallback: download directly via Supabase SDK when available
-        if (sbPath && typeof sbClient !== 'undefined' && sbClient) {
+        if (sbInfo && typeof sbClient !== 'undefined' && sbClient) {
           try {
-            const { data: blob, error: dlErr } = await sbClient.storage.from(SUPABASE_BUCKET).download(sbPath);
+            const { data: blob, error: dlErr } = await sbClient.storage.from(sbInfo.bucket).download(sbInfo.path);
             if (!dlErr && blob) {
               return new Response(blob, {
                 status: 200,
@@ -724,44 +816,98 @@
       filtered.forEach(book => {
         const total = book.pages ? book.pages.length : (book.count || 0);
         const lastP = state.progress[book.id] || 0;
+        const savedOff = isBookSavedOffline(book.id);
         const card = document.createElement('div');
         card.className = 'surface bg-white rounded-2xl border border-slate-200 p-4 flex flex-col justify-between gap-3 shadow-sm';
-        card.innerHTML = `
-          <div>
-            <div class="flex items-start justify-between gap-2">
-              <h3 class="text-sm sm:text-base font-black text-main leading-snug"></h3>
-              ${(book.isBuiltin || book.isCloud) ? `<span class="shrink-0 px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-900 text-[10px] font-black">جاهز</span>` : (book.isDemo ? `<span class="shrink-0 px-2 py-0.5 rounded-lg bg-amber-100 text-amber-900 text-[10px] font-black">تجريبي</span>` : '')}
-            </div>
-            <div class="flex flex-wrap items-center gap-2 mt-2 text-[11px] font-bold text-sub">
-              <span>${total} صفحة</span>
-              ${book.sizeLabel ? `<span>•</span><span class="text-indigo-600">${book.sizeLabel}</span>` : ''}
-              ${lastP > 1 ? `<span>•</span><span class="text-emerald-600">وصلت ص ${lastP}</span>` : ''}
-              ${isBookSavedOffline(book.id) ? `<span>•</span><span class="text-emerald-700 font-black">محفوظ بدون نت ✓</span>` : ''}
-            </div>
-          </div>
-          <div class="flex flex-wrap items-center gap-1.5 pt-1">
-            <button data-open class="flex-1 min-w-[100px] py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold cursor-pointer">
-              ${lastP > 1 ? `أكمل من ص ${lastP}` : 'فتح الكتاب'}
-            </button>
-            ${!book.isDemo ? `<button data-offline data-offline-id="${book.id}" class="px-2.5 py-2.5 rounded-xl ${isBookSavedOffline(book.id) ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200/80' : 'bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200/80'} text-xs font-extrabold cursor-pointer">${state.offlineBusy[book.id] ? `${state.offlineBusy[book.id].done}/${state.offlineBusy[book.id].total}` : (isBookSavedOffline(book.id) ? 'محفوظ ✓' : 'حفظ بدون نت')}</button>` : ''}
-            ${!book.isDemo ? `<button data-edit class="px-2.5 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/80 text-xs font-extrabold cursor-pointer">تعديل</button>` : ''}
-            ${!book.isDemo ? `<button data-del class="px-2.5 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/80 text-xs font-extrabold cursor-pointer">حذف</button>` : ''}
-          </div>
-        `;
-        card.querySelector('h3').textContent = book.title;
-        card.querySelector('[data-open]').addEventListener('click', () => openBook(book));
-        const offBtn = card.querySelector('[data-offline]');
-        if (offBtn) {
+
+        const topDiv = document.createElement('div');
+        const headRow = document.createElement('div');
+        headRow.className = 'flex items-start justify-between gap-2';
+        const h3 = document.createElement('h3');
+        h3.className = 'text-sm sm:text-base font-black text-main leading-snug';
+        h3.textContent = book.title || 'كتاب بدون عنوان';
+        headRow.appendChild(h3);
+
+        if (book.isBuiltin || book.isCloud || book.isReaderDb) {
+          const badge = document.createElement('span');
+          badge.className = 'shrink-0 px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-900 text-[10px] font-black';
+          badge.textContent = 'جاهز';
+          headRow.appendChild(badge);
+        } else if (book.isDemo) {
+          const badge = document.createElement('span');
+          badge.className = 'shrink-0 px-2 py-0.5 rounded-lg bg-amber-100 text-amber-900 text-[10px] font-black';
+          badge.textContent = 'تجريبي';
+          headRow.appendChild(badge);
+        }
+        topDiv.appendChild(headRow);
+
+        const metaRow = document.createElement('div');
+        metaRow.className = 'flex flex-wrap items-center gap-2 mt-2 text-[11px] font-bold text-sub';
+        const pagesSpan = document.createElement('span');
+        pagesSpan.textContent = `${total} صفحة`;
+        metaRow.appendChild(pagesSpan);
+
+        const addMeta = (text, cls) => {
+          const dot = document.createElement('span');
+          dot.textContent = '•';
+          const sp = document.createElement('span');
+          if (cls) sp.className = cls;
+          sp.textContent = text;
+          metaRow.appendChild(dot);
+          metaRow.appendChild(sp);
+        };
+        if (book.sizeLabel) addMeta(book.sizeLabel, 'text-indigo-600');
+        if (lastP > 1) addMeta(`وصلت ص ${lastP}`, 'text-emerald-600');
+        if (savedOff) addMeta('محفوظ بدون نت ✓', 'text-emerald-700 font-black');
+        topDiv.appendChild(metaRow);
+        card.appendChild(topDiv);
+
+        const btnRow = document.createElement('div');
+        btnRow.className = 'flex flex-wrap items-center gap-1.5 pt-1';
+
+        const openBtn = document.createElement('button');
+        openBtn.type = 'button';
+        openBtn.className = 'flex-1 min-w-[100px] py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold cursor-pointer';
+        openBtn.textContent = lastP > 1 ? `أكمل من ص ${lastP}` : 'فتح الكتاب';
+        openBtn.addEventListener('click', () => openBook(book));
+        btnRow.appendChild(openBtn);
+
+        if (!book.isDemo) {
+          const offBtn = document.createElement('button');
+          offBtn.type = 'button';
+          offBtn.setAttribute('data-offline-id', book.id);
+          offBtn.className = `px-2.5 py-2.5 rounded-xl ${savedOff ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200/80' : 'bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200/80'} text-xs font-extrabold cursor-pointer`;
+          offBtn.textContent = state.offlineBusy[book.id]
+            ? `${state.offlineBusy[book.id].done}/${state.offlineBusy[book.id].total}`
+            : (savedOff ? 'محفوظ ✓' : 'حفظ بدون نت');
           offBtn.addEventListener('click', () => saveBookOffline(book));
+          btnRow.appendChild(offBtn);
+
+          if (!book.isReaderDb) {
+            const editBtn = document.createElement('button');
+            editBtn.type = 'button';
+            editBtn.className = 'px-2.5 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/80 text-xs font-extrabold cursor-pointer';
+            editBtn.textContent = 'تعديل';
+            editBtn.addEventListener('click', () => openEditBookModal(book));
+            btnRow.appendChild(editBtn);
+
+            const delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.className = 'px-2.5 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/80 text-xs font-extrabold cursor-pointer';
+            delBtn.textContent = 'حذف';
+            delBtn.addEventListener('click', () => deleteAnyBookWithPin(book));
+            btnRow.appendChild(delBtn);
+          } else if (state.ownerUnlocked) {
+            const delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.className = 'px-2.5 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/80 text-xs font-extrabold cursor-pointer';
+            delBtn.textContent = 'حذف';
+            delBtn.addEventListener('click', () => deleteReaderDbBook(book));
+            btnRow.appendChild(delBtn);
+          }
         }
-        const editBtn = card.querySelector('[data-edit]');
-        if (editBtn) {
-          editBtn.addEventListener('click', () => openEditBookModal(book));
-        }
-        const delBtn = card.querySelector('[data-del]');
-        if (delBtn) {
-          delBtn.addEventListener('click', () => deleteAnyBookWithPin(book));
-        }
+
+        card.appendChild(btnRow);
         container.appendChild(card);
       });
     }
@@ -1056,6 +1202,11 @@
     const SUPABASE_URL = 'https://jgaphrwdhfyfnmfwzktz.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_KkNeg4NnGPale7cl6hyOZg_UcO66nJ8';
     const SUPABASE_BUCKET = 'books';
+    const READER_BOOKS_BUCKET = 'reader_books';
+    const READER_BOOKS_TABLE = 'reader_books';
+    const CONVERT_FN_URL = 'https://jgaphrwdhfyfnmfwzktz.supabase.co/functions/v1/convert-file';
+    const PDFJS_CDN_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+    const PDFJS_WORKER_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
     const WEBP_INDEX_PATH = 'webp_index.json';
     const OWNER_PIN = '5070';
     const sbClient = (window.supabase && window.supabase.createClient)
@@ -1314,7 +1465,7 @@
           return { ...b, ...rest, id: b.id, isBuiltin: true };
         })
         .filter(Boolean);
-      return [...builtins, ...(state.cloudBooks || []), ...(state.books || []), DEMO_BOOK];
+      return [...(state.readerDbBooks || []), ...builtins, ...(state.cloudBooks || []), ...(state.books || []), DEMO_BOOK];
     }
 
     async function persistFullCloudIndex() {
@@ -1586,7 +1737,783 @@
       }
     });
 
+    // === ميزة: رفع وتحويل أي كتاب إلى WebP مباشرة داخل Supabase (reader_books) ===
+    const WEBP_QUALITY_PRESETS = {
+      light: { scale: 1.35, quality: 0.62, maxWidth: 1100, label: 'سريع وخفيف' },
+      balanced: { scale: 1.7, quality: 0.76, maxWidth: 1400, label: 'متوازن' },
+      high: { scale: 2.1, quality: 0.88, maxWidth: 1800, label: 'دقة عالية' }
+    };
+    const SAFE_FOLDER_RE = /^[a-zA-Z0-9_-]{3,120}$/;
+
+    function formatBytes(bytes) {
+      const b = Number(bytes) || 0;
+      if (b >= 1024 * 1024) return (b / (1024 * 1024)).toFixed(1) + ' MB';
+      return Math.max(1, Math.round(b / 1024)) + ' KB';
+    }
+
+    function isSafeHttpUrl(rawUrl) {
+      try {
+        const u = new URL(String(rawUrl || ''));
+        return u.protocol === 'https:' || u.protocol === 'http:';
+      } catch {
+        return false;
+      }
+    }
+
+    function syncOwnerUi() {
+      const upBtn = document.getElementById('openConvertUploadBtn');
+      const lockBtn = document.getElementById('ownerUnlockBtn');
+      const pinWrap = document.getElementById('cvPinWrap');
+      if (upBtn) upBtn.classList.toggle('hidden', !state.ownerUnlocked);
+      if (lockBtn) {
+        lockBtn.textContent = state.ownerUnlocked ? '🔓' : '🔒';
+        lockBtn.title = state.ownerUnlocked ? 'وضع المالك مفعّل (اضغط للإخفاء)' : 'فتح وضع المالك';
+      }
+      if (pinWrap) pinWrap.classList.toggle('hidden', Boolean(state.ownerPinVerified));
+    }
+
+    function mapReaderDbRow(row) {
+      if (!row || !row.id) return null;
+      const folderPath = String(row.folder_path || row.id).replace(/^\/+|\/+$/g, '');
+      const count = Math.max(1, parseInt(row.page_count, 10) || 1);
+      const pad = Math.max(3, String(count).length);
+      const fallbackBase = `${SUPABASE_URL}/storage/v1/object/public/${READER_BOOKS_BUCKET}/${folderPath}`;
+      const baseUrl = String(row.base_url || fallbackBase).replace(/\/+$/, '');
+      if (!isSafeHttpUrl(baseUrl)) return null;
+      const sizeBytes = Number(row.size_bytes) || 0;
+      const sizeLabel = row.size_label || (sizeBytes > 0 ? `${formatBytes(sizeBytes)} (${count} صفحة)` : `${count} صفحة`);
+      return {
+        id: String(row.id),
+        title: String(row.title || 'كتاب بدون عنوان'),
+        folderPath,
+        baseUrl,
+        count,
+        prefix: '',
+        pad,
+        ext: String(row.ext || 'webp').replace(/^\./, ''),
+        sizeBytes,
+        sizeLabel,
+        createdAt: row.created_at || null,
+        isReaderDb: true
+      };
+    }
+
+    function hydrateReaderDbCache() {
+      try {
+        const rawDb = localStorage.getItem(READER_DB_CACHE_KEY);
+        if (!rawDb) return;
+        const parsedDb = JSON.parse(rawDb);
+        if (Array.isArray(parsedDb)) {
+          state.readerDbBooks = parsedDb.map(mapReaderDbRow).filter(Boolean);
+          renderLibrary();
+        }
+      } catch {}
+    }
+
+    async function loadReaderDbBooks() {
+      if (!sbClient) return;
+      try {
+        const { data, error } = await sbClient
+          .from(READER_BOOKS_TABLE)
+          .select('id, title, page_count, folder_path, base_url, ext, size_bytes, size_label, created_at')
+          .order('created_at', { ascending: false });
+        if (error) return;
+        if (Array.isArray(data)) {
+          try { localStorage.setItem(READER_DB_CACHE_KEY, JSON.stringify(data)); } catch {}
+          state.readerDbBooks = data.map(mapReaderDbRow).filter(Boolean);
+          renderLibrary();
+          const bookId = new URLSearchParams(window.location.search).get('book');
+          if (bookId && !state.currentBook) {
+            const hit = state.readerDbBooks.find(b => b.id === bookId);
+            if (hit) {
+              document.getElementById('libraryView').classList.add('hidden');
+              const backBtn = document.getElementById('backToLibBtn');
+              if (backBtn) {
+                backBtn.textContent = '→ تحضيري';
+                backBtn.onclick = () => { window.location.href = 'https://tahadri5.vercel.app/#booksSection'; };
+              }
+              openBook(hit);
+            }
+          }
+        }
+      } catch {}
+    }
+
+    let pdfJsPromise = null;
+    function ensurePdfJs() {
+      if (window.pdfjsLib && window.pdfjsLib.getDocument) {
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER_URL;
+        return Promise.resolve(window.pdfjsLib);
+      }
+      if (pdfJsPromise) return pdfJsPromise;
+      pdfJsPromise = new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = PDFJS_CDN_URL;
+        s.async = true;
+        s.onload = () => {
+          if (window.pdfjsLib && window.pdfjsLib.getDocument) {
+            window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER_URL;
+            resolve(window.pdfjsLib);
+          } else {
+            pdfJsPromise = null;
+            reject(new Error('تعذّر تهيئة محرّك PDF.js'));
+          }
+        };
+        s.onerror = () => {
+          pdfJsPromise = null;
+          reject(new Error('تعذّر تحميل مكتبة pdf.js — تحقق من الإنترنت'));
+        };
+        document.head.appendChild(s);
+      });
+      return pdfJsPromise;
+    }
+
+    function canvasToWebpBlob(canvas, quality) {
+      return new Promise((resolve, reject) => {
+        canvas.toBlob((blob) => {
+          if (!blob) {
+            reject(new Error('المتصفح لم ينتج صورة WebP'));
+            return;
+          }
+          if (blob.type !== 'image/webp') {
+            reject(new Error('متصفحك لا يدعم تصدير WebP مباشرة — جرّب Chrome أو Safari الحديث'));
+            return;
+          }
+          resolve(blob);
+        }, 'image/webp', quality);
+      });
+    }
+
+    async function uploadWebpToReaderBucket(storagePath, blob, retries = 2) {
+      let lastErr = null;
+      for (let attempt = 0; attempt <= retries; attempt++) {
+        try {
+          const { error } = await sbClient.storage
+            .from(READER_BOOKS_BUCKET)
+            .upload(storagePath, blob, {
+              upsert: true,
+              contentType: 'image/webp',
+              cacheControl: '31536000'
+            });
+          if (!error) return;
+          lastErr = error;
+        } catch (err) {
+          lastErr = err;
+        }
+        if (attempt < retries) {
+          await new Promise(r => setTimeout(r, 450 * (attempt + 1)));
+        }
+      }
+      throw lastErr || new Error('فشل رفع صفحة WebP إلى Supabase');
+    }
+
+    async function cleanupReaderBookFolder(folderPath) {
+      if (!sbClient || !SAFE_FOLDER_RE.test(String(folderPath || ''))) {
+        return { deleted: 0, error: null };
+      }
+      const folder = String(folderPath);
+      try {
+        let offset = 0;
+        const limit = 1000;
+        const allPaths = [];
+        while (true) {
+          const { data, error: listErr } = await sbClient.storage
+            .from(READER_BOOKS_BUCKET)
+            .list(folder, { limit, offset, sortBy: { column: 'name', order: 'asc' } });
+          if (listErr) return { deleted: 0, error: listErr };
+          if (!data || !data.length) break;
+          data.forEach(item => {
+            if (item && item.name && item.name !== '.emptyFolderPlaceholder') {
+              allPaths.push(`${folder}/${item.name}`);
+            }
+          });
+          if (data.length < limit) break;
+          offset += limit;
+        }
+        if (!allPaths.length) return { deleted: 0, error: null };
+        let deleted = 0;
+        for (let i = 0; i < allPaths.length; i += 100) {
+          const chunk = allPaths.slice(i, i + 100);
+          const { error: remErr } = await sbClient.storage.from(READER_BOOKS_BUCKET).remove(chunk);
+          if (remErr) return { deleted, error: remErr };
+          deleted += chunk.length;
+        }
+        return { deleted, error: null };
+      } catch (err) {
+        return { deleted: 0, error: err };
+      }
+    }
+
+    function extractUploadSpec(payload) {
+      if (!payload || typeof payload !== 'object') return null;
+      if (payload.uploadUrl) {
+        return { url: payload.uploadUrl, parameters: payload.formFields || payload.parameters || payload.fields || {} };
+      }
+      if (payload.upload && payload.upload.url) {
+        return { url: payload.upload.url, parameters: payload.upload.parameters || payload.upload.formFields || payload.upload.fields || {} };
+      }
+      if (payload.form && payload.form.url) {
+        return { url: payload.form.url, parameters: payload.form.parameters || payload.form.fields || {} };
+      }
+      if (Array.isArray(payload.tasks)) {
+        const upTask = payload.tasks.find(t => t && (t.operation === 'import/upload' || t.name === 'import-file') && t.result && t.result.form && t.result.form.url);
+        if (upTask) {
+          return { url: upTask.result.form.url, parameters: upTask.result.form.parameters || {} };
+        }
+      }
+      if (payload.data) return extractUploadSpec(payload.data);
+      return null;
+    }
+
+    function extractPdfUrlFromPayload(payload) {
+      if (!payload || typeof payload !== 'object') return null;
+      const direct = payload.pdfUrl || payload.pdf_url || payload.downloadUrl || payload.download_url || payload.outputUrl || payload.output_url || payload.fileUrl || payload.url;
+      if (typeof direct === 'string' && isSafeHttpUrl(direct)) return direct;
+      if (Array.isArray(payload.files) && payload.files[0] && isSafeHttpUrl(payload.files[0].url)) {
+        return payload.files[0].url;
+      }
+      if (payload.result && typeof payload.result === 'object') {
+        const nested = extractPdfUrlFromPayload(payload.result);
+        if (nested) return nested;
+      }
+      if (Array.isArray(payload.tasks)) {
+        const exp = payload.tasks.find(t => t && t.operation === 'export/url' && t.result && Array.isArray(t.result.files) && t.result.files[0] && isSafeHttpUrl(t.result.files[0].url));
+        if (exp) return exp.result.files[0].url;
+      }
+      if (payload.data && typeof payload.data === 'object') {
+        return extractPdfUrlFromPayload(payload.data);
+      }
+      return null;
+    }
+
+    function extractJobIdFromPayload(payload) {
+      if (!payload || typeof payload !== 'object') return null;
+      return payload.jobId || payload.job_id || payload.id || (payload.job && payload.job.id) || (payload.data && (payload.data.jobId || payload.data.id)) || null;
+    }
+
+    async function convertFileViaEdgeFunction(file, onProgress, isCancelled) {
+      const ext = (file.name.split('.').pop() || '').toLowerCase();
+      const headers = {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${SUPABASE_KEY}`,
+        'apikey': SUPABASE_KEY
+      };
+      onProgress('جاري تهيئة تحويل الملف إلى PDF...', 5, `الصيغة: ${ext.toUpperCase() || 'DOC'}`);
+
+      let startRes = await fetch(CONVERT_FN_URL, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          action: 'start',
+          filename: file.name,
+          inputFormat: ext,
+          outputFormat: 'pdf',
+          contentType: file.type || 'application/octet-stream',
+          importMode: 'upload'
+        })
+      });
+
+      let startData = null;
+      try { startData = await startRes.json(); } catch {}
+      if (!startRes.ok) {
+        const errMsg = (startData && (startData.error || startData.message)) || `HTTP ${startRes.status}`;
+        throw new Error(`تعذّر بدء تحويل الملف (${errMsg})`);
+      }
+
+      const uploadSpec = extractUploadSpec(startData);
+      if (uploadSpec && isSafeHttpUrl(uploadSpec.url)) {
+        if (isCancelled()) throw new Error('CANCELLED');
+        onProgress('جاري رفع المستند لمحرّك التحويل...', 12, `${file.name} • ${formatBytes(file.size)}`);
+        const fd = new FormData();
+        Object.entries(uploadSpec.parameters || {}).forEach(([k, v]) => {
+          fd.append(k, String(v));
+        });
+        fd.append('file', file, file.name);
+        const upRes = await fetch(uploadSpec.url, { method: 'POST', body: fd });
+        if (!upRes.ok) {
+          throw new Error(`فشل رفع الملف لمحرّك التحويل (HTTP ${upRes.status})`);
+        }
+      }
+
+      const immediatePdf = extractPdfUrlFromPayload(startData);
+      let pdfUrl = immediatePdf;
+      const jobId = extractJobIdFromPayload(startData);
+
+      if (!pdfUrl) {
+        if (!jobId) {
+          throw new Error((startData && (startData.error || startData.message)) || 'لم تُرجع خدمة التحويل معرّف المهمة (jobId)');
+        }
+        const maxAttempts = 90;
+        for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+          if (isCancelled()) throw new Error('CANCELLED');
+          await new Promise(r => setTimeout(r, 2500));
+          if (isCancelled()) throw new Error('CANCELLED');
+
+          const pct = Math.min(35, 14 + Math.round((attempt / maxAttempts) * 21));
+          onProgress(`جاري تحويل الملف إلى PDF...`, pct, `انتظار المعالجة (${Math.round(attempt * 2.5)} ث)`);
+
+          const stRes = await fetch(CONVERT_FN_URL, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ action: 'status', jobId })
+          });
+          let stData = null;
+          try { stData = await stRes.json(); } catch {}
+          if (!stRes.ok) {
+            const errMsg = (stData && (stData.error || stData.message)) || `HTTP ${stRes.status}`;
+            throw new Error(`خطأ أثناء متابعة التحويل (${errMsg})`);
+          }
+          const st = String((stData && (stData.status || (stData.job && stData.job.status) || (stData.data && stData.data.status))) || '').toLowerCase();
+          if (st === 'error' || st === 'failed') {
+            const errMsg = (stData && (stData.error || stData.message)) || 'فشل التحويل إلى PDF';
+            throw new Error(errMsg);
+          }
+          const foundUrl = extractPdfUrlFromPayload(stData);
+          if (foundUrl && (st === 'finished' || st === 'completed' || st === 'done' || st === '' || st === 'ready')) {
+            pdfUrl = foundUrl;
+            break;
+          }
+        }
+      }
+
+      if (!pdfUrl || !isSafeHttpUrl(pdfUrl)) {
+        throw new Error('انتهت مهلة التحويل أو لم يُعثر على رابط PDF صالح');
+      }
+
+      if (isCancelled()) throw new Error('CANCELLED');
+      onProgress('جاري تحميل ملف PDF الناتج للتحويل المحلي إلى WebP...', 38, 'بدون حفظ أي ملف على جهازك');
+      const pdfRes = await fetch(pdfUrl);
+      if (!pdfRes.ok) {
+        throw new Error(`تعذّر تنزيل PDF الناتج (HTTP ${pdfRes.status})`);
+      }
+      const buf = await pdfRes.arrayBuffer();
+      if (!buf || !buf.byteLength) {
+        throw new Error('ملف PDF الناتج فارغ');
+      }
+      return buf;
+    }
+
+    async function convertAndUploadPdfBuffer(arrayBuffer, bookId, preset, onProgress, isCancelled, progressBase = 0) {
+      const pdfjsLib = await ensurePdfJs();
+      let pdfDoc = null;
+      let canvas = document.createElement('canvas');
+      let ctx = canvas.getContext('2d', { alpha: false });
+      let totalBytes = 0;
+
+      try {
+        const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer });
+        pdfDoc = await loadingTask.promise;
+        const total = pdfDoc.numPages;
+        if (!total || total < 1) throw new Error('ملف PDF لا يحتوي على صفحات');
+        const pad = Math.max(3, String(total).length);
+
+        for (let pageNum = 1; pageNum <= total; pageNum++) {
+          if (isCancelled()) throw new Error('CANCELLED');
+          const page = await pdfDoc.getPage(pageNum);
+          let blob = null;
+          try {
+            const baseVp = page.getViewport({ scale: 1 });
+            let scale = preset.scale;
+            if (baseVp.width * scale > preset.maxWidth) {
+              scale = preset.maxWidth / baseVp.width;
+            }
+            const vp = page.getViewport({ scale });
+            canvas.width = Math.max(1, Math.round(vp.width));
+            canvas.height = Math.max(1, Math.round(vp.height));
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            await page.render({ canvasContext: ctx, viewport: vp }).promise;
+            blob = await canvasToWebpBlob(canvas, preset.quality);
+            totalBytes += blob.size;
+
+            const num = String(pageNum).padStart(pad, '0');
+            const storagePath = `${bookId}/${num}.webp`;
+            await uploadWebpToReaderBucket(storagePath, blob, 2);
+
+            const pct = progressBase + Math.round((pageNum / total) * (100 - progressBase));
+            onProgress(
+              `تم تحويل ورفع ${pageNum} من ${total} صفحة`,
+              Math.min(99, pct),
+              `الحجم المرفوع: ${formatBytes(totalBytes)} • جودة ${preset.label}`
+            );
+          } finally {
+            try { page.cleanup(); } catch {}
+            canvas.width = 0;
+            canvas.height = 0;
+            blob = null;
+          }
+          await new Promise(r => setTimeout(r, 0));
+        }
+
+        return { total, totalBytes, pad };
+      } finally {
+        if (pdfDoc) {
+          try { await pdfDoc.destroy(); } catch {}
+          pdfDoc = null;
+        }
+        canvas.width = 0;
+        canvas.height = 0;
+        ctx = null;
+        canvas = null;
+      }
+    }
+
+    async function convertAndUploadImageFiles(files, bookId, preset, onProgress, isCancelled) {
+      const sorted = sortPagesNumerically(files);
+      const total = sorted.length;
+      if (!total) throw new Error('لم يتم اختيار أي صورة');
+      const pad = Math.max(3, String(total).length);
+      let canvas = document.createElement('canvas');
+      let ctx = canvas.getContext('2d', { alpha: false });
+      let totalBytes = 0;
+
+      try {
+        for (let i = 0; i < total; i++) {
+          if (isCancelled()) throw new Error('CANCELLED');
+          const file = sorted[i];
+          const pageNum = i + 1;
+          let bitmap = null;
+          let objUrl = null;
+          let blob = null;
+          try {
+            let srcW = 0;
+            let srcH = 0;
+            let drawSource = null;
+            if (typeof createImageBitmap === 'function') {
+              bitmap = await createImageBitmap(file);
+              srcW = bitmap.width;
+              srcH = bitmap.height;
+              drawSource = bitmap;
+            } else {
+              objUrl = URL.createObjectURL(file);
+              const img = await new Promise((resolve, reject) => {
+                const el = new Image();
+                el.onload = () => resolve(el);
+                el.onerror = () => reject(new Error(`تعذّر قراءة الصورة ${file.name}`));
+                el.src = objUrl;
+              });
+              srcW = img.naturalWidth || img.width;
+              srcH = img.naturalHeight || img.height;
+              drawSource = img;
+            }
+            const ratio = srcW > preset.maxWidth ? (preset.maxWidth / srcW) : 1;
+            canvas.width = Math.max(1, Math.round(srcW * ratio));
+            canvas.height = Math.max(1, Math.round(srcH * ratio));
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(drawSource, 0, 0, canvas.width, canvas.height);
+
+            blob = await canvasToWebpBlob(canvas, preset.quality);
+            totalBytes += blob.size;
+
+            const num = String(pageNum).padStart(pad, '0');
+            await uploadWebpToReaderBucket(`${bookId}/${num}.webp`, blob, 2);
+
+            const pct = Math.round((pageNum / total) * 99);
+            onProgress(
+              `تم تحويل ورفع ${pageNum} من ${total} صفحة`,
+              pct,
+              `الحجم المرفوع: ${formatBytes(totalBytes)} • جودة ${preset.label}`
+            );
+          } finally {
+            if (bitmap && typeof bitmap.close === 'function') {
+              try { bitmap.close(); } catch {}
+            }
+            if (objUrl) {
+              try { URL.revokeObjectURL(objUrl); } catch {}
+            }
+            canvas.width = 0;
+            canvas.height = 0;
+            blob = null;
+          }
+          await new Promise(r => setTimeout(r, 0));
+        }
+        return { total, totalBytes, pad };
+      } finally {
+        canvas.width = 0;
+        canvas.height = 0;
+        ctx = null;
+        canvas = null;
+      }
+    }
+
+    async function deleteReaderDbBook(book) {
+      if (!book || !book.isReaderDb) return;
+      if (!state.ownerPinVerified) {
+        const pin = prompt('أدخل رمز المالك لحذف هذا الكتاب:');
+        if (pin === null) return;
+        if (pin.trim() !== OWNER_PIN) { showToast('رمز المالك غير صحيح'); return; }
+        state.ownerPinVerified = true;
+        syncOwnerUi();
+      }
+      if (!confirm(`هل أنت متأكد من حذف "${book.title}" وكل صفحاته من Supabase؟`)) return;
+      try {
+        const cleanupRes = await cleanupReaderBookFolder(book.folderPath || book.id);
+        const { error: delErr } = await sbClient
+          .from(READER_BOOKS_TABLE)
+          .delete()
+          .eq('id', book.id);
+        if (delErr) throw delErr;
+
+        state.readerDbBooks = (state.readerDbBooks || []).filter(x => x.id !== book.id);
+        try {
+          const cached = JSON.parse(localStorage.getItem(READER_DB_CACHE_KEY) || '[]');
+          if (Array.isArray(cached)) {
+            localStorage.setItem(READER_DB_CACHE_KEY, JSON.stringify(cached.filter(x => x && x.id !== book.id)));
+          }
+        } catch {}
+
+        if (isBookSavedOffline(book.id)) {
+          await removeBookOffline(book);
+        }
+        renderLibrary();
+        if (cleanupRes.deleted > 0) {
+          showToast(`تم حذف الكتاب ومسح ${cleanupRes.deleted} صفحة WebP ✓`, 4000);
+        } else if (cleanupRes.error) {
+          showToast('تم حذف سجل الكتاب (تحقق من صلاحية DELETE لـ reader_books في Storage)', 5000);
+        } else {
+          showToast('تم حذف الكتاب بنجاح ✓');
+        }
+      } catch (err) {
+        showToast('تعذّر الحذف: ' + ((err && err.message) || 'تحقق من صلاحيات Supabase'), 5000);
+      }
+    }
+
+    // Owner unlock controls (?owner=unlock or PIN lock icon)
+    const ownerUnlockBtn = document.getElementById('ownerUnlockBtn');
+    if (ownerUnlockBtn) {
+      ownerUnlockBtn.addEventListener('click', () => {
+        if (state.ownerUnlocked) {
+          state.ownerUnlocked = false;
+          syncOwnerUi();
+          renderLibrary();
+          showToast('تم إخفاء أدوات المالك');
+          return;
+        }
+        const pin = prompt('أدخل رمز المالك لتفعيل زر رفع وحذف الكتب:');
+        if (pin === null) return;
+        if (pin.trim() !== OWNER_PIN) {
+          showToast('رمز المالك غير صحيح');
+          return;
+        }
+        state.ownerUnlocked = true;
+        state.ownerPinVerified = true;
+        syncOwnerUi();
+        renderLibrary();
+        showToast('تم تفعيل وضع المالك ✓');
+      });
+    }
+
+    // Convert & Upload Modal wiring
+    const cvModal = document.getElementById('convertUploadModal');
+    const cvTitleInput = document.getElementById('cvTitleInput');
+    const cvFileInput = document.getElementById('cvFileInput');
+    const cvFileLabel = document.getElementById('cvFileLabel');
+    const cvFileSub = document.getElementById('cvFileSub');
+    const cvQualitySelect = document.getElementById('cvQualitySelect');
+    const cvPinInput = document.getElementById('cvPinInput');
+    const cvProgressWrap = document.getElementById('cvProgressWrap');
+    const cvProgressBar = document.getElementById('cvProgressBar');
+    const cvProgressText = document.getElementById('cvProgressText');
+    const cvProgressPct = document.getElementById('cvProgressPct');
+    const cvProgressMeta = document.getElementById('cvProgressMeta');
+    const startCvBtn = document.getElementById('startConvertUploadBtn');
+    const cancelCvBtn = document.getElementById('cancelConvertUploadBtn');
+
+    let cvSelectedFiles = [];
+    let isCvRunning = false;
+    let cvCancelRequested = false;
+
+    function setCvProgress(text, pct, meta) {
+      cvProgressWrap.classList.remove('hidden');
+      const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+      cvProgressText.textContent = text;
+      cvProgressPct.textContent = `${clamped}%`;
+      cvProgressBar.style.width = `${clamped}%`;
+      if (meta !== undefined) cvProgressMeta.textContent = meta;
+    }
+
+    document.getElementById('openConvertUploadBtn').addEventListener('click', () => {
+      syncOwnerUi();
+      cvModal.classList.remove('hidden');
+      if (!isCvRunning) {
+        cvProgressWrap.classList.add('hidden');
+        startCvBtn.disabled = false;
+        startCvBtn.classList.remove('opacity-60');
+        startCvBtn.textContent = 'تحويل ورفع الكتاب';
+        cancelCvBtn.classList.add('hidden');
+      }
+    });
+
+    document.getElementById('closeConvertUploadBtn').addEventListener('click', () => {
+      if (isCvRunning) {
+        if (!confirm('جاري تحويل ورفع الصفحات حالياً. هل تريد إلغاء العملية؟')) return;
+        cvCancelRequested = true;
+      }
+      cvModal.classList.add('hidden');
+    });
+
+    cancelCvBtn.addEventListener('click', () => {
+      if (!isCvRunning) return;
+      cvCancelRequested = true;
+      setCvProgress('جاري إيقاف العملية وتنظيف الملفات...', parseInt(cvProgressPct.textContent, 10) || 0, 'يرجى الانتظار قليلاً');
+    });
+
+    cvFileInput.addEventListener('change', (e) => {
+      cvSelectedFiles = Array.from(e.target.files || []);
+      if (!cvSelectedFiles.length) {
+        cvFileLabel.textContent = 'اضغط لاختيار ملف الكتاب أو الصور';
+        cvFileSub.textContent = 'PDF و الصور تتحول محلياً فوراً • باقي الصيغ تتحول تلقائياً عبر Supabase';
+        return;
+      }
+      const totalBytes = cvSelectedFiles.reduce((s, f) => s + f.size, 0);
+      if (cvSelectedFiles.length === 1) {
+        cvFileLabel.textContent = cvSelectedFiles[0].name;
+        cvFileSub.textContent = `الحجم: ${formatBytes(totalBytes)}`;
+        if (!cvTitleInput.value.trim()) {
+          cvTitleInput.value = cvSelectedFiles[0].name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+        }
+      } else {
+        cvFileLabel.textContent = `تم اختيار ${cvSelectedFiles.length} ملفات`;
+        cvFileSub.textContent = `الحجم الكلي: ${formatBytes(totalBytes)}`;
+      }
+    });
+
+    startCvBtn.addEventListener('click', async () => {
+      if (isCvRunning) return;
+      if (!sbClient) { showToast('مكتبة Supabase غير متوفرة'); return; }
+
+      if (!state.ownerPinVerified) {
+        const enteredPin = (cvPinInput.value || '').trim();
+        if (enteredPin !== OWNER_PIN) {
+          showToast('رمز المالك غير صحيح');
+          return;
+        }
+        state.ownerPinVerified = true;
+        syncOwnerUi();
+      }
+
+      const title = (cvTitleInput.value || '').trim();
+      if (!title) { showToast('اكتب اسم الكتاب أولاً'); return; }
+      if (!cvSelectedFiles.length) { showToast('اختر ملف الكتاب أو الصور أولاً'); return; }
+
+      const qualityKey = WEBP_QUALITY_PRESETS[cvQualitySelect.value] ? cvQualitySelect.value : 'balanced';
+      const preset = WEBP_QUALITY_PRESETS[qualityKey];
+
+      const allImages = cvSelectedFiles.every(f => String(f.type || '').startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp)$/i.test(f.name));
+      const singleFile = cvSelectedFiles.length === 1 ? cvSelectedFiles[0] : null;
+      const isSinglePdf = Boolean(singleFile && (singleFile.type === 'application/pdf' || /\.pdf$/i.test(singleFile.name)));
+
+      if (!allImages && cvSelectedFiles.length > 1) {
+        showToast('لتحويل PDF أو مستند، اختر ملفاً واحداً (أو اختر صوراً فقط)');
+        return;
+      }
+
+      const bookId = `book-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      isCvRunning = true;
+      cvCancelRequested = false;
+      startCvBtn.disabled = true;
+      startCvBtn.classList.add('opacity-60');
+      startCvBtn.textContent = 'جاري التحويل والرفع...';
+      cancelCvBtn.classList.remove('hidden');
+
+      const isCancelled = () => cvCancelRequested;
+
+      try {
+        let result = null;
+        if (allImages) {
+          setCvProgress(`تم تحويل ورفع 0 من ${cvSelectedFiles.length} صفحة`, 1, `جاري التجهيز بجودة ${preset.label}...`);
+          result = await convertAndUploadImageFiles(cvSelectedFiles, bookId, preset, setCvProgress, isCancelled);
+        } else if (isSinglePdf) {
+          setCvProgress('جاري قراءة ملف PDF...', 2, `${singleFile.name} • ${formatBytes(singleFile.size)}`);
+          let buf = await singleFile.arrayBuffer();
+          try {
+            result = await convertAndUploadPdfBuffer(buf, bookId, preset, setCvProgress, isCancelled, 0);
+          } finally {
+            buf = null;
+          }
+        } else {
+          let pdfBuf = await convertFileViaEdgeFunction(singleFile, setCvProgress, isCancelled);
+          try {
+            result = await convertAndUploadPdfBuffer(pdfBuf, bookId, preset, setCvProgress, isCancelled, 40);
+          } finally {
+            pdfBuf = null;
+          }
+        }
+
+        if (isCancelled()) throw new Error('CANCELLED');
+
+        const sizeLabel = `${formatBytes(result.totalBytes)} (${result.total} صفحة)`;
+        const baseUrl = `${SUPABASE_URL}/storage/v1/object/public/${READER_BOOKS_BUCKET}/${bookId}`;
+        setCvProgress('جاري حفظ الكتاب في قاعدة البيانات...', 99, sizeLabel);
+
+        const rowPayload = {
+          id: bookId,
+          title,
+          page_count: result.total,
+          folder_path: bookId,
+          base_url: baseUrl,
+          ext: 'webp',
+          size_bytes: result.totalBytes,
+          size_label: sizeLabel,
+          quality: qualityKey
+        };
+
+        const { data: inserted, error: dbErr } = await sbClient
+          .from(READER_BOOKS_TABLE)
+          .insert(rowPayload)
+          .select()
+          .single();
+
+        if (dbErr) {
+          throw new Error(`رُفعت الصفحات لكن تعذّر حفظ السجل في جدول reader_books: ${dbErr.message}`);
+        }
+
+        const mapped = mapReaderDbRow(inserted || { ...rowPayload, created_at: new Date().toISOString() });
+        if (mapped) {
+          state.readerDbBooks = [mapped, ...(state.readerDbBooks || []).filter(x => x.id !== mapped.id)];
+          try {
+            const cached = JSON.parse(localStorage.getItem(READER_DB_CACHE_KEY) || '[]');
+            const nextCache = [inserted || { ...rowPayload, created_at: new Date().toISOString() }, ...(Array.isArray(cached) ? cached.filter(x => x && x.id !== bookId) : [])];
+            localStorage.setItem(READER_DB_CACHE_KEY, JSON.stringify(nextCache));
+          } catch {}
+        }
+
+        setCvProgress(`تم تحويل ورفع ${result.total} من ${result.total} صفحة ✓`, 100, `الحجم النهائي: ${sizeLabel}`);
+        cvSelectedFiles = [];
+        cvFileInput.value = '';
+        cvTitleInput.value = '';
+        cvFileLabel.textContent = 'اضغط لاختيار ملف الكتاب أو الصور';
+        cvFileSub.textContent = 'PDF و الصور تتحول محلياً فوراً • باقي الصيغ تتحول تلقائياً عبر Supabase';
+        renderLibrary();
+        setTimeout(() => {
+          cvModal.classList.add('hidden');
+        }, 700);
+        showToast(`تمت إضافة "${title}" (${result.total} صفحة WebP) لكل الطلاب! ✓`, 4500);
+      } catch (err) {
+        if (err && err.message === 'CANCELLED') {
+          await cleanupReaderBookFolder(bookId);
+          setCvProgress('تم إلغاء العملية وتنظيف الصفحات المؤقتة', 0, '');
+          showToast('تم إلغاء الرفع');
+        } else {
+          const msg = (err && err.message) || 'تحقق من الاتصال وصلاحيات Supabase';
+          setCvProgress(`فشلت العملية: ${msg}`, parseInt(cvProgressPct.textContent, 10) || 0, 'يمكنك المحاولة مرة أخرى');
+          showToast('فشل التحويل/الرفع: ' + msg, 5500);
+        }
+      } finally {
+        isCvRunning = false;
+        cvCancelRequested = false;
+        startCvBtn.disabled = false;
+        startCvBtn.classList.remove('opacity-60');
+        startCvBtn.textContent = 'تحويل ورفع الكتاب';
+        cancelCvBtn.classList.add('hidden');
+      }
+    });
+
+    hydrateReaderDbCache();
     loadCloudBooks();
+    loadReaderDbBooks();
   </script>
 </body>
 </html>
