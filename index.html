@@ -297,15 +297,23 @@
           <input id="upPinInput" type="password" inputmode="numeric" placeholder="أدخل رمز التعديل" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-main" />
         </div>
         <div>
-          <label class="block text-sub mb-1">اختيار صور الصفحات بعد فك الضغط (page_001.webp ...)</label>
+          <label class="block text-sub mb-1">اختر ملف الكتاب (PDF أو صور أو أي صيغة) أو صور WebP جاهزة</label>
           <label class="block w-full px-3 py-3 rounded-xl border-2 border-dashed border-emerald-400 bg-emerald-50/50 text-emerald-900 text-center cursor-pointer hover:bg-emerald-50">
-            <span id="upFilesLabel">اضغط لاختيار جميع صور الصفحات</span>
-            <input id="upFilesInput" type="file" accept="image/webp,image/jpeg,image/png" multiple class="hidden" />
+            <span id="upFilesLabel">اختر ملف الكتاب (PDF أو صور أو أي صيغة) أو صور WebP جاهزة</span>
+            <input id="upFilesInput" type="file" accept=".pdf,image/*,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.epub,.rtf,.txt,.odt" multiple class="hidden" />
           </label>
           <div id="upSortInfo" class="hidden mt-2 rounded-xl bg-indigo-50/70 border border-indigo-200 px-3 py-2 flex items-center justify-between gap-2 text-[11px] font-bold text-indigo-900">
             <span id="upSortText" class="truncate">تم الترتيب تلقائياً من 1</span>
             <button id="reverseSortBtn" type="button" class="shrink-0 px-2.5 py-0.5 rounded-lg bg-white border border-indigo-200 text-indigo-700 font-extrabold cursor-pointer">ترتيب تلقائي</button>
           </div>
+        </div>
+        <div>
+          <label for="upQualitySelect" class="block text-sub mb-1">جودة WebP</label>
+          <select id="upQualitySelect" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-main">
+            <option value="light">خفيف وسريع</option>
+            <option value="balanced" selected>متوازن (افتراضي)</option>
+            <option value="high">دقة عالية</option>
+          </select>
         </div>
         <div id="upProgressWrap" class="hidden space-y-1.5">
           <div class="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
@@ -1293,7 +1301,7 @@
     function updateSortPreview() {
       const info = document.getElementById('upSortInfo');
       const txt = document.getElementById('upSortText');
-      if (!selectedUploadFiles.length) {
+      if (selectedUploadFiles.length <= 1) {
         info.classList.add('hidden');
         return;
       }
@@ -1311,17 +1319,29 @@
     });
 
     upFilesInput.addEventListener('change', (e) => {
-      selectedUploadFiles = sortPagesNumerically(e.target.files);
+      const picked = Array.from(e.target.files || []);
+      const allImgs = picked.length > 0 && picked.every(f => String(f.type || '').startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp)$/i.test(f.name));
+      selectedUploadFiles = allImgs ? sortPagesNumerically(picked) : picked;
       if (!selectedUploadFiles.length) {
-        upFilesLabel.textContent = 'اضغط لاختيار جميع صور الصفحات';
+        upFilesLabel.textContent = 'اختر ملف الكتاب (PDF أو صور أو أي صيغة) أو صور WebP جاهزة';
         updateSortPreview();
         return;
       }
       const totalBytes = selectedUploadFiles.reduce((s, f) => s + f.size, 0);
       const sz = totalBytes >= 1024 * 1024
         ? (totalBytes / (1024 * 1024)).toFixed(1) + ' MB'
-        : Math.round(totalBytes / 1024) + ' KB';
-      upFilesLabel.textContent = `تم اختيار ${selectedUploadFiles.length} صورة (${sz})`;
+        : Math.max(1, Math.round(totalBytes / 1024)) + ' KB';
+      if (selectedUploadFiles.length === 1 && !allImgs) {
+        const f = selectedUploadFiles[0];
+        const isPdf = f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
+        upFilesLabel.textContent = `${f.name} (${sz})${isPdf ? ' — تحويل PDF محلياً' : ' — تحويل تلقائي إلى PDF ثم WebP'}`;
+        const titleEl = document.getElementById('upTitleInput');
+        if (titleEl && !titleEl.value.trim()) {
+          titleEl.value = f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+        }
+      } else {
+        upFilesLabel.textContent = `تم اختيار ${selectedUploadFiles.length} صورة (${sz})`;
+      }
       updateSortPreview();
     });
 
@@ -1351,80 +1371,117 @@
       const pin = document.getElementById('upPinInput').value.trim();
       if (pin !== OWNER_PIN) { showToast('رمز المالك غير صحيح'); return; }
       if (!title) { showToast('اكتب اسم الكتاب أو الملزمة'); return; }
-      if (!selectedUploadFiles.length) { showToast('اختار صور الصفحات أولاً'); return; }
+      if (!selectedUploadFiles.length) { showToast('اختر ملف الكتاب أو الصور أولاً'); return; }
+
+      const filesSnap = selectedUploadFiles.slice();
+      const allImages = filesSnap.every(f => String(f.type || '').startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp)$/i.test(f.name));
+      const singleFile = filesSnap.length === 1 ? filesSnap[0] : null;
+      const isSinglePdf = Boolean(singleFile && (singleFile.type === 'application/pdf' || /\.pdf$/i.test(singleFile.name)));
+
+      if (!allImages && filesSnap.length > 1) {
+        showToast('لتحويل PDF أو مستند، اختر ملفاً واحداً (أو اختر صوراً فقط)');
+        return;
+      }
+
+      const qualitySelect = document.getElementById('upQualitySelect');
+      const qualityKey = (qualitySelect && WEBP_QUALITY_PRESETS[qualitySelect.value]) ? qualitySelect.value : 'balanced';
+      const preset = WEBP_QUALITY_PRESETS[qualityKey];
 
       const btn = document.getElementById('startUploadWebpBtn');
       isUploadingBook = true;
       cancelUploadRequested = false;
       btn.disabled = true;
       btn.classList.add('opacity-60');
-      btn.textContent = 'جاري الرفع... انتظر';
+      btn.textContent = 'جارٍ التحويل والرفع... انتظر';
       upProgressWrap.classList.remove('hidden');
 
-      const bookId = 'webp-' + Date.now();
-      const folder = `webp/${bookId}`;
-      const filesSnap = selectedUploadFiles.slice();
-      const total = filesSnap.length;
-      const firstExt = (filesSnap[0].name.split('.').pop() || 'webp').toLowerCase();
-      let totalBytes = 0;
-      let doneCount = 0;
-      const CONCURRENCY = 3;
+      const setUpProgress = (text, pct) => {
+        upProgressText.textContent = text;
+        upProgressBar.style.width = `${Math.max(0, Math.min(100, Math.round(pct)))}%`;
+      };
+
+      const bookId = `book-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const isCancelled = () => cancelUploadRequested;
 
       try {
-        let nextIndex = 0;
-        async function worker() {
-          while (nextIndex < total && !cancelUploadRequested) {
-            const idx = nextIndex++;
-            const file = filesSnap[idx];
-            totalBytes += file.size;
-            const ext = (file.name.split('.').pop() || 'webp').toLowerCase();
-            const num = String(idx + 1).padStart(3, '0');
-            const storagePath = `${folder}/page_${num}.${ext}`;
-            await uploadOnePageWithRetry(storagePath, file, 2);
-            doneCount++;
-            upProgressText.textContent = `تم رفع ${doneCount} من ${total} صفحة...`;
-            upProgressBar.style.width = `${Math.round((doneCount / total) * 100)}%`;
+        let result = null;
+        if (allImages) {
+          setUpProgress(`جارٍ تحويل ورفع الصفحة 0 من ${filesSnap.length}...`, 1);
+          result = await convertAndUploadImageFiles(filesSnap, bookId, preset, setUpProgress, isCancelled, true);
+        } else if (isSinglePdf) {
+          setUpProgress('جارٍ قراءة ملف PDF...', 2);
+          let buf = await singleFile.arrayBuffer();
+          try {
+            result = await convertAndUploadPdfBuffer(buf, bookId, preset, setUpProgress, isCancelled, 0);
+          } finally {
+            buf = null;
+          }
+        } else {
+          let pdfBuf = await convertFileViaEdgeFunction(singleFile, setUpProgress, isCancelled);
+          try {
+            result = await convertAndUploadPdfBuffer(pdfBuf, bookId, preset, setUpProgress, isCancelled, 40);
+          } finally {
+            pdfBuf = null;
           }
         }
-        await Promise.all(Array.from({ length: Math.min(CONCURRENCY, total) }, () => worker()));
-        if (cancelUploadRequested) {
-          upProgressText.textContent = 'تم إلغاء الرفع.';
-          showToast('تم إلغاء الرفع');
-          return;
-        }
 
-        const sizeLabel = totalBytes >= 1024 * 1024
-          ? `${(totalBytes / (1024 * 1024)).toFixed(1)} MB (${total} صفحة)`
-          : `${Math.round(totalBytes / 1024)} KB (${total} صفحة)`;
+        if (isCancelled()) throw new Error('CANCELLED');
 
-        const newBook = {
+        const sizeLabel = `${formatBytes(result.totalBytes)} (${result.total} صفحة)`;
+        const baseUrl = `${SUPABASE_URL}/storage/v1/object/public/${READER_BOOKS_BUCKET}/${bookId}`;
+        setUpProgress('جارٍ حفظ الكتاب في قاعدة البيانات...', 99);
+
+        const rowPayload = {
           id: bookId,
           title,
-          baseUrl: `${SUPABASE_URL}/storage/v1/object/public/${SUPABASE_BUCKET}/${folder}`,
-          count: total,
-          prefix: 'page_',
-          pad: 3,
-          ext: firstExt,
-          sizeLabel
+          page_count: result.total,
+          folder_path: bookId,
+          base_url: baseUrl,
+          ext: 'webp',
+          size_bytes: result.totalBytes,
+          size_label: sizeLabel,
+          quality: qualityKey
         };
 
-        upProgressText.textContent = 'جاري حفظ الكتاب في قائمة الطلاب...';
-        upProgressBar.style.width = '100%';
-        state.cloudBooks = [newBook, ...state.cloudBooks];
-        await saveCloudIndex(state.cloudBooks);
+        const { data: inserted, error: dbErr } = await sbClient
+          .from(READER_BOOKS_TABLE)
+          .insert(rowPayload)
+          .select()
+          .single();
 
+        if (dbErr) {
+          throw new Error(`رُفعت الصفحات لكن تعذّر حفظ السجل في reader_books: ${dbErr.message}`);
+        }
+
+        const mapped = mapReaderDbRow(inserted || { ...rowPayload, created_at: new Date().toISOString() });
+        if (mapped) {
+          state.readerDbBooks = [mapped, ...(state.readerDbBooks || []).filter(x => x.id !== mapped.id)];
+          try {
+            const cached = JSON.parse(localStorage.getItem(READER_DB_CACHE_KEY) || '[]');
+            const nextCache = [inserted || { ...rowPayload, created_at: new Date().toISOString() }, ...(Array.isArray(cached) ? cached.filter(x => x && x.id !== bookId) : [])];
+            localStorage.setItem(READER_DB_CACHE_KEY, JSON.stringify(nextCache));
+          } catch {}
+        }
+
+        setUpProgress(`تم تحويل ورفع ${result.total} من ${result.total} صفحة ✓`, 100);
         selectedUploadFiles = [];
         upFilesInput.value = '';
-        upFilesLabel.textContent = 'اضغط لاختيار جميع صور الصفحات';
+        upFilesLabel.textContent = 'اختر ملف الكتاب (PDF أو صور أو أي صيغة) أو صور WebP جاهزة';
         updateSortPreview();
         document.getElementById('upTitleInput').value = '';
         upModal.classList.add('hidden');
         renderLibrary();
-        showToast('تم رفع الكتاب بنجاح وهو متاح الآن لكل الطلاب! ✓');
+        showToast(`تم رفع الكتاب "${title}" (${result.total} صفحة WebP) وهو متاح الآن لكل الطلاب! ✓`, 4500);
       } catch (err) {
-        const msg = (err && err.message) ? err.message : 'تحقق من الإنترنت';
-        upProgressText.textContent = `توقف الرفع عند صفحة ${doneCount + 1}: ${msg}`;
-        showToast('فشل الرفع: ' + msg);
+        if (err && err.message === 'CANCELLED') {
+          await cleanupReaderBookFolder(bookId);
+          setUpProgress('تم إلغاء الرفع وتنظيف الصفحات المؤقتة.', 0);
+          showToast('تم إلغاء الرفع');
+        } else {
+          const msg = (err && err.message) ? err.message : 'تحقق من الإنترنت';
+          setUpProgress(`تعذّر الإكمال: ${msg}`, parseInt(upProgressBar.style.width, 10) || 0);
+          showToast('فشل التحويل/الرفع: ' + msg, 5500);
+        }
       } finally {
         isUploadingBook = false;
         cancelUploadRequested = false;
@@ -1991,6 +2048,28 @@
       return payload.jobId || payload.job_id || payload.id || (payload.job && payload.job.id) || (payload.data && (payload.data.jobId || payload.data.id)) || null;
     }
 
+    function formatConvertErrorArabic(rawMsg, statusCode) {
+      const text = String(rawMsg || '');
+      const low = text.toLowerCase();
+      if (
+        statusCode === 429 ||
+        low.includes('quota') ||
+        low.includes('limit') ||
+        low.includes('credit') ||
+        low.includes('daily') ||
+        low.includes('exceed') ||
+        low.includes('too many') ||
+        low.includes('10/10') ||
+        low.includes('insufficient')
+      ) {
+        return 'انتهت حصة CloudConvert اليومية (10/10). يمكنك تحويل الملف إلى PDF على جهازك ورفعه هنا مباشرة بلا حدود.';
+      }
+      if (low.includes('unsupported') || low.includes('invalid format')) {
+        return 'صيغة الملف غير مدعومة للتحويل التلقائي — حوّله إلى PDF أو صور ثم ارفعه.';
+      }
+      return text || `خطأ في التحويل${statusCode ? ` (HTTP ${statusCode})` : ''}`;
+    }
+
     async function convertFileViaEdgeFunction(file, onProgress, isCancelled) {
       const ext = (file.name.split('.').pop() || '').toLowerCase();
       const headers = {
@@ -1998,7 +2077,7 @@
         'Authorization': `Bearer ${SUPABASE_KEY}`,
         'apikey': SUPABASE_KEY
       };
-      onProgress('جاري تهيئة تحويل الملف إلى PDF...', 5, `الصيغة: ${ext.toUpperCase() || 'DOC'}`);
+      onProgress('جارٍ تهيئة تحويل الملف إلى PDF...', 5, `الصيغة: ${ext.toUpperCase() || 'DOC'}`);
 
       let startRes = await fetch(CONVERT_FN_URL, {
         method: 'POST',
@@ -2017,13 +2096,13 @@
       try { startData = await startRes.json(); } catch {}
       if (!startRes.ok) {
         const errMsg = (startData && (startData.error || startData.message)) || `HTTP ${startRes.status}`;
-        throw new Error(`تعذّر بدء تحويل الملف (${errMsg})`);
+        throw new Error(formatConvertErrorArabic(errMsg, startRes.status));
       }
 
       const uploadSpec = extractUploadSpec(startData);
       if (uploadSpec && isSafeHttpUrl(uploadSpec.url)) {
         if (isCancelled()) throw new Error('CANCELLED');
-        onProgress('جاري رفع المستند لمحرّك التحويل...', 12, `${file.name} • ${formatBytes(file.size)}`);
+        onProgress('جارٍ رفع المستند لمحرّك التحويل...', 12, `${file.name} • ${formatBytes(file.size)}`);
         const fd = new FormData();
         Object.entries(uploadSpec.parameters || {}).forEach(([k, v]) => {
           fd.append(k, String(v));
@@ -2041,7 +2120,8 @@
 
       if (!pdfUrl) {
         if (!jobId) {
-          throw new Error((startData && (startData.error || startData.message)) || 'لم تُرجع خدمة التحويل معرّف المهمة (jobId)');
+          const rawErr = (startData && (startData.error || startData.message)) || 'لم تُرجع خدمة التحويل معرّف المهمة (jobId)';
+          throw new Error(formatConvertErrorArabic(rawErr, startRes.status));
         }
         const maxAttempts = 90;
         for (let attempt = 1; attempt <= maxAttempts; attempt++) {
@@ -2050,7 +2130,7 @@
           if (isCancelled()) throw new Error('CANCELLED');
 
           const pct = Math.min(35, 14 + Math.round((attempt / maxAttempts) * 21));
-          onProgress(`جاري تحويل الملف إلى PDF...`, pct, `انتظار المعالجة (${Math.round(attempt * 2.5)} ث)`);
+          onProgress('جارٍ تحويل الملف إلى PDF...', pct, `انتظار المعالجة (${Math.round(attempt * 2.5)} ث)`);
 
           const stRes = await fetch(CONVERT_FN_URL, {
             method: 'POST',
@@ -2061,12 +2141,12 @@
           try { stData = await stRes.json(); } catch {}
           if (!stRes.ok) {
             const errMsg = (stData && (stData.error || stData.message)) || `HTTP ${stRes.status}`;
-            throw new Error(`خطأ أثناء متابعة التحويل (${errMsg})`);
+            throw new Error(formatConvertErrorArabic(errMsg, stRes.status));
           }
           const st = String((stData && (stData.status || (stData.job && stData.job.status) || (stData.data && stData.data.status))) || '').toLowerCase();
           if (st === 'error' || st === 'failed') {
             const errMsg = (stData && (stData.error || stData.message)) || 'فشل التحويل إلى PDF';
-            throw new Error(errMsg);
+            throw new Error(formatConvertErrorArabic(errMsg, stRes.status));
           }
           const foundUrl = extractPdfUrlFromPayload(stData);
           if (foundUrl && (st === 'finished' || st === 'completed' || st === 'done' || st === '' || st === 'ready')) {
@@ -2081,10 +2161,10 @@
       }
 
       if (isCancelled()) throw new Error('CANCELLED');
-      onProgress('جاري تحميل ملف PDF الناتج للتحويل المحلي إلى WebP...', 38, 'بدون حفظ أي ملف على جهازك');
+      onProgress('جارٍ تجهيز PDF الناتج للتحويل المحلي إلى WebP...', 38, 'بدون حفظ أي ملف على جهازك');
       const pdfRes = await fetch(pdfUrl);
       if (!pdfRes.ok) {
-        throw new Error(`تعذّر تنزيل PDF الناتج (HTTP ${pdfRes.status})`);
+        throw new Error(`تعذّر جلب ملف PDF الناتج (HTTP ${pdfRes.status})`);
       }
       const buf = await pdfRes.arrayBuffer();
       if (!buf || !buf.byteLength) {
@@ -2133,7 +2213,7 @@
 
             const pct = progressBase + Math.round((pageNum / total) * (100 - progressBase));
             onProgress(
-              `تم تحويل ورفع ${pageNum} من ${total} صفحة`,
+              `جارٍ تحويل ورفع الصفحة ${pageNum} من ${total}...`,
               Math.min(99, pct),
               `الحجم المرفوع: ${formatBytes(totalBytes)} • جودة ${preset.label}`
             );
@@ -2159,7 +2239,7 @@
       }
     }
 
-    async function convertAndUploadImageFiles(files, bookId, preset, onProgress, isCancelled) {
+    async function convertAndUploadImageFiles(files, bookId, preset, onProgress, isCancelled, preserveExistingWebp = false) {
       const sorted = sortPagesNumerically(files);
       const total = sorted.length;
       if (!total) throw new Error('لم يتم اختيار أي صورة');
@@ -2173,38 +2253,43 @@
           if (isCancelled()) throw new Error('CANCELLED');
           const file = sorted[i];
           const pageNum = i + 1;
+          const isWebp = file.type === 'image/webp' || /\.webp$/i.test(file.name);
           let bitmap = null;
           let objUrl = null;
           let blob = null;
           try {
-            let srcW = 0;
-            let srcH = 0;
-            let drawSource = null;
-            if (typeof createImageBitmap === 'function') {
-              bitmap = await createImageBitmap(file);
-              srcW = bitmap.width;
-              srcH = bitmap.height;
-              drawSource = bitmap;
+            if (preserveExistingWebp && isWebp) {
+              blob = file;
             } else {
-              objUrl = URL.createObjectURL(file);
-              const img = await new Promise((resolve, reject) => {
-                const el = new Image();
-                el.onload = () => resolve(el);
-                el.onerror = () => reject(new Error(`تعذّر قراءة الصورة ${file.name}`));
-                el.src = objUrl;
-              });
-              srcW = img.naturalWidth || img.width;
-              srcH = img.naturalHeight || img.height;
-              drawSource = img;
-            }
-            const ratio = srcW > preset.maxWidth ? (preset.maxWidth / srcW) : 1;
-            canvas.width = Math.max(1, Math.round(srcW * ratio));
-            canvas.height = Math.max(1, Math.round(srcH * ratio));
-            ctx.fillStyle = '#ffffff';
-            ctx.fillRect(0, 0, canvas.width, canvas.height);
-            ctx.drawImage(drawSource, 0, 0, canvas.width, canvas.height);
+              let srcW = 0;
+              let srcH = 0;
+              let drawSource = null;
+              if (typeof createImageBitmap === 'function') {
+                bitmap = await createImageBitmap(file);
+                srcW = bitmap.width;
+                srcH = bitmap.height;
+                drawSource = bitmap;
+              } else {
+                objUrl = URL.createObjectURL(file);
+                const img = await new Promise((resolve, reject) => {
+                  const el = new Image();
+                  el.onload = () => resolve(el);
+                  el.onerror = () => reject(new Error(`تعذّر قراءة الصورة ${file.name}`));
+                  el.src = objUrl;
+                });
+                srcW = img.naturalWidth || img.width;
+                srcH = img.naturalHeight || img.height;
+                drawSource = img;
+              }
+              const ratio = srcW > preset.maxWidth ? (preset.maxWidth / srcW) : 1;
+              canvas.width = Math.max(1, Math.round(srcW * ratio));
+              canvas.height = Math.max(1, Math.round(srcH * ratio));
+              ctx.fillStyle = '#ffffff';
+              ctx.fillRect(0, 0, canvas.width, canvas.height);
+              ctx.drawImage(drawSource, 0, 0, canvas.width, canvas.height);
 
-            blob = await canvasToWebpBlob(canvas, preset.quality);
+              blob = await canvasToWebpBlob(canvas, preset.quality);
+            }
             totalBytes += blob.size;
 
             const num = String(pageNum).padStart(pad, '0');
@@ -2212,7 +2297,7 @@
 
             const pct = Math.round((pageNum / total) * 99);
             onProgress(
-              `تم تحويل ورفع ${pageNum} من ${total} صفحة`,
+              `جارٍ تحويل ورفع الصفحة ${pageNum} من ${total}...`,
               pct,
               `الحجم المرفوع: ${formatBytes(totalBytes)} • جودة ${preset.label}`
             );
